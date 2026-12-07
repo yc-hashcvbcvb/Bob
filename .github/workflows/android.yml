@@ -45,7 +45,7 @@ jobs:
           android {
            namespace 'com.bob.desk'
            compileSdk 35
-           defaultConfig { applicationId 'com.bob.desk'; minSdk 24; targetSdk 34; versionCode 4; versionName '0.4'; ndk { abiFilters 'arm64-v8a' } }
+           defaultConfig { applicationId 'com.bob.desk'; minSdk 24; targetSdk 34; versionCode 5; versionName '0.5'; ndk { abiFilters 'arm64-v8a' } }
           }
           dependencies { implementation 'com.google.mediapipe:tasks-genai:0.10.27' }
           BOB_EOF
@@ -123,7 +123,7 @@ jobs:
            void toggle(){if(!active)return;handsFree=!handsFree;failures=0;stop();if(!handsFree){caption(tr("Mikrofon wyłączony","Microphone off"));return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){permissionPending=true;requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10);return;}schedule(100);}
            @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);permissionPending=false;if(r==10&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED){handsFree=true;schedule(250);}else{handsFree=false;state("idle",tr("MIKROFON WYŁĄCZONY","MICROPHONE OFF"));}}
            void settingsDialog(){if(!active||settings)return;settings=true;stop();String[] items={tr("Pobierz lokalne AI (ok. 1,6 GB)","Download local AI (about 1.6 GB)"),tr("Wybierz głos","Select voice"),"Polski / English",tr("Wyczyść pamięć","Clear memory"),tr("Informacje i prywatność","About and privacy"),tr("Osobowość B.O.B.","B.O.B. personality"),tr("Tempo i wysokość głosu","Voice tuning"),tr("Test AI","Test AI")};
-           new AlertDialog.Builder(this).setTitle("B.O.B. / SYSTEM").setItems(items,(d,i)->{settings=false;if(i==0)confirmDownload();else if(i==1)chooseVoice();else if(i==2){english=!english;prefs.edit().putBoolean("english",english).apply();language();state("idle",hint());}else if(i==3){prefs.edit().remove("memory").apply();worker.execute(()->history.clear());caption(tr("Pamięć wyczyszczona","Memory cleared"));}else if(i==5)personality();else if(i==6)voiceTune();else if(i==7){if(!busy){typedReply=true;reply(tr("Przedstaw się jednym zabawnym zdaniem.","Introduce yourself in one funny sentence."));}}else new AlertDialog.Builder(this).setTitle("B.O.B. 0.4").setMessage(tr("Model działa lokalnie. Rozpoznawanie i synteza mowy mogą korzystać z usług Androida, zależnie od wybranej usługi. Mikrofon tylko w otwartej aplikacji, nie podczas odpowiedzi. Nie zapisujemy nagrań. Dotknij postaci, aby wyciszyć.","The model runs locally. Android speech services may use the network. Mic only while app is open, not while speaking. No recordings saved. Tap to mute.")).setPositiveButton("OK",null).show();}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
+           new AlertDialog.Builder(this).setTitle("B.O.B. / SYSTEM").setItems(items,(d,i)->{settings=false;if(i==0)confirmDownload();else if(i==1)chooseVoice();else if(i==2){english=!english;prefs.edit().putBoolean("english",english).apply();language();state("idle",hint());}else if(i==3){prefs.edit().remove("memory").apply();worker.execute(()->history.clear());caption(tr("Pamięć wyczyszczona","Memory cleared"));}else if(i==5)personality();else if(i==6)voiceTune();else if(i==7){if(!busy){typedReply=true;reply(tr("Przedstaw się jednym zabawnym zdaniem.","Introduce yourself in one funny sentence."));}}else new AlertDialog.Builder(this).setTitle("B.O.B. 0.5").setMessage(tr("Model działa lokalnie. Rozpoznawanie i synteza mowy mogą korzystać z usług Androida, zależnie od wybranej usługi. Mikrofon tylko w otwartej aplikacji, nie podczas odpowiedzi. Nie zapisujemy nagrań. Dotknij postaci, aby wyciszyć.","The model runs locally. Android speech services may use the network. Mic only while app is open, not while speaking. No recordings saved. Tap to mute.")).setPositiveButton("OK",null).show();}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
            void typeDialog(){if(!active||busy||settings)return;settings=true;stop();android.widget.EditText input=new android.widget.EditText(this);input.setHint(tr("Napisz do B.O.B.","Message B.O.B."));input.setInputType(1|android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);AlertDialog dialog=new AlertDialog.Builder(this).setTitle(tr("Rozmowa tekstowa","Text chat")).setView(input).setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Wyślij","Send"),(d,w)->{String s=input.getText().toString().trim();if(!s.isEmpty()){typedReply=true;reply(s);}}).setOnDismissListener(d->{settings=false;schedule(500);}).create();dialog.getWindow();dialog.show();input.requestFocus();dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);}
            void personality(){settings=true;stop();String[] items={tr("Spokojny","Calm"),tr("Sarkazm","Sarcastic"),tr("Chaos — maksimum absurdalnego humoru","Chaos — maximum absurd humor")};new AlertDialog.Builder(this).setTitle(tr("Osobowość","Personality")).setSingleChoiceItems(items,prefs.getInt("personality",2),(d,i)->{prefs.edit().putInt("personality",i).apply();d.dismiss();caption(items[i]);}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
            void voiceTune(){settings=true;stop();android.widget.LinearLayout layout=new android.widget.LinearLayout(this);layout.setOrientation(1);layout.setPadding(48,20,48,20);android.widget.TextView a=new android.widget.TextView(this),b=new android.widget.TextView(this);a.setText(tr("Wysokość głosu","Pitch"));b.setText(tr("Tempo mówienia","Speed"));android.widget.SeekBar pitch=new android.widget.SeekBar(this),speed=new android.widget.SeekBar(this);pitch.setMax(60);pitch.setProgress(Math.round((prefs.getFloat("pitch",.97f)-.75f)*100));speed.setMax(60);speed.setProgress(Math.round((prefs.getFloat("speed",1.02f)-.75f)*100));layout.addView(a);layout.addView(pitch);layout.addView(b);layout.addView(speed);new AlertDialog.Builder(this).setTitle(tr("Dostosuj głos","Tune voice")).setView(layout).setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Zapisz i odsłuchaj","Save and preview"),(d,w)->{prefs.edit().putFloat("pitch",.75f+pitch.getProgress()/100f).putFloat("speed",.75f+speed.getProgress()/100f).apply();language();say(tr("Test systemu. Głos gotowy do działania.","System test. Voice operational."));}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
@@ -181,50 +181,91 @@ jobs:
           }
           BOB_EOF
           cat > app/src/main/assets/bob.html <<'BOB_EOF'
-          <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>
-          *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080714;color:#e3ddff;font:12px sans-serif;touch-action:none}canvas{width:100%;height:100%;display:block;background:radial-gradient(ellipse at 50% 50%,#251e48 0,#0b0a1a 56%,#070710 86%)}#brand{position:absolute;top:7%;width:100%;text-align:center;letter-spacing:8px;font-size:26px;font-weight:bold;color:#b486ff}#status{position:absolute;bottom:7%;width:100%;text-align:center;letter-spacing:1.6px;padding:0 12px;color:#b9c9ed}#status:before{content:'';display:block;margin:0 auto 12px;width:7px;height:7px;border-radius:50%;background:#8380a1;box-shadow:0 0 14px #806bff}body[data-mode=listening] #status:before{background:#45eaff;box-shadow:0 0 18px #45eaff}body[data-mode=talking] #status:before{background:#ff9dc9}body[data-mode=thinking] #status:before{background:#ffcf77}
-           #brand{letter-spacing:5px;font-weight:800;font-size:30px;text-shadow:0 0 25px #985aff}#brand small{display:block;font-size:9px;letter-spacing:3px;color:#8f84b9;margin-top:8px}#caption{position:absolute;bottom:15%;left:8%;width:84%;font-size:15px;line-height:1.5;text-align:center;color:#e0d9fc;max-height:17%;overflow:hidden;pointer-events:none}#status{font-size:10px;bottom:12%;pointer-events:none}#caption{bottom:22%}#toolbar{position:absolute;bottom:3%;left:0;right:0;display:flex;justify-content:center;gap:12px}#toolbar button{font:600 10px sans-serif;letter-spacing:2px;color:#cfcae6;background:#171328dd;border:1px solid #554272;border-radius:20px;padding:12px 19px}body[data-mode=listening] #mic{border-color:#5ce8ff;color:#5ce8ff}#brand{pointer-events:none}canvas{background:radial-gradient(ellipse at 50% 42%,#39204d 0,#121129 46%,#060610 85%)} </style></head><body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small> / DESK UNIT 04</small></div><div id="caption"></div><div id="status">LOADING</div><div id="toolbar"><button onclick="BobNative.talk()" id="mic" aria-label="Microphone">MIC</button><button onclick="BobNative.type()" aria-label="Text chat">CHAT</button><button onclick="BobNative.settings()" aria-label="Settings">SET</button></div><script>
-          let mode='idle',lastPulse=0,level=0;function micLevel(v){level=v;}function setCaption(s){document.getElementById("caption").textContent=s;}
+          <!doctype html>
+          <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+          <style>
+          *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#080713;color:#f5edff;font-family:system-ui,sans-serif;touch-action:none}body{background:radial-gradient(ellipse at 48% 42%,#43204c 0,#17122d 35%,#080713 70%)}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#brand{position:absolute;top:7%;width:100%;text-align:center;font-size:37px;font-weight:900;letter-spacing:7px;color:#c57bff;text-shadow:0 0 30px #a348ff;pointer-events:none}#brand small{display:block;color:#a49aba;font-size:9px;letter-spacing:4px;margin-top:8px}#caption{position:absolute;left:8%;right:8%;bottom:20%;max-height:14%;overflow:auto;text-align:center;font-size:15px;line-height:1.55;color:#e4dcf8;pointer-events:none}#status{position:absolute;left:5%;right:5%;bottom:12%;text-align:center;font-size:10px;font-weight:600;letter-spacing:1.4px;color:#a6a4c6;pointer-events:none}#status:before{content:'';display:block;margin:0 auto 10px;width:7px;height:7px;border-radius:50%;background:#9281b0;box-shadow:0 0 15px #ae78ff}body[data-mode=listening] #status:before{background:#52eaff;box-shadow:0 0 18px #52eaff}body[data-mode=talking] #status:before{background:#ff99d1;box-shadow:0 0 18px #ff99d1}body[data-mode=thinking] #status:before{background:#ffc669;box-shadow:0 0 18px #ffc669}#toolbar{position:absolute;bottom:3%;left:0;right:0;display:flex;justify-content:center;gap:12px}#toolbar button{font:600 10px system-ui;letter-spacing:2px;color:#d9cbed;background:#161227e8;border:1px solid #554272;border-radius:24px;padding:13px 20px}body[data-mode=listening] #mic{border-color:#5ce8ff;color:#5ce8ff}
+          </style></head>
+          <body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small>NEON CREATURE • 05</small></div><div id="caption"></div><div id="status">LOADING</div><div id="toolbar"><button onclick="BobNative.talk()" id="mic" aria-label="Microphone">MIC</button><button onclick="BobNative.type()" aria-label="Text chat">CHAT</button><button onclick="BobNative.settings()" aria-label="Settings">SET</button></div>
+          <script>
+          'use strict';
+          let mode='idle',lastPulse=0,level=0,expression='smug';
+          function setCaption(s){document.getElementById('caption').textContent=s;}
           function setState(m,s){mode=m;document.body.dataset.mode=m;document.getElementById('status').textContent=s;document.getElementById('mic').textContent=m==='listening'?'MUTE':'MIC';}
           function pulse(){lastPulse=performance.now();}
-          const cv=document.getElementById('cv'),gl=cv.getContext('webgl',{alpha:true,antialias:true});
+          function micLevel(v){level=Number.isFinite(v)?v:0;}
+          const cv=document.getElementById('cv');
           let down=0;cv.addEventListener('pointerdown',()=>down=performance.now());cv.addEventListener('pointerup',()=>{if(window.BobNative){if(performance.now()-down>650)BobNative.settings();else BobNative.talk();}});
+          function start(){
+          const gl=cv.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:false});
+          if(!gl)throw Error('WebGL unavailable');
+          const vert='attribute vec3 p;attribute vec3 normal;uniform vec3 center,scale;uniform float angle,aspect,shape,tilt;varying vec3 n,world,local;void main(){float c=cos(angle),s=sin(angle);vec3 q=p;float f=1.0-shape*(p.y*.20+.08*p.y*p.y);q.x*=f;q.z*=f;q*=scale;q=vec3(c*q.x-s*q.y,s*q.x+c*q.y,q.z);world=q+center;vec3 v=normal/max(scale,vec3(.001));n=normalize(vec3(c*v.x-s*v.y,s*v.x+c*v.y,v.z));local=p;float ct=cos(tilt),st=sin(tilt);vec3 cam=vec3(world.x,world.y*ct-world.z*st,world.y*st+world.z*ct);float fit=max(2.50,1.52/aspect);gl_Position=vec4(cam.x/aspect/fit,(cam.y+.46)/fit,-cam.z/7.0,1.0);}';
+          const frag='precision mediump float;varying vec3 n,world,local;uniform vec3 color;uniform float shine,skin,emission,cut;float hash(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}void main(){if(cut<1.5&&local.y<cut)discard;vec3 N=normalize(n);vec3 L=normalize(vec3(-.6,.9,1.4));float diffuse=max(dot(N,L),0.0);float fill=max(dot(N,normalize(vec3(.8,.3,-.25))),0.0);float blue=max(dot(N,normalize(vec3(-1.,.05,-.3))),0.0);float spec=pow(max(dot(N,normalize(L+vec3(0.,0.,1.))),0.),30.);float pore=hash(floor(world.xy*104.));float tex=sin(world.x*36.+sin(world.y*24.))*sin(world.y*33.+sin(world.z*24.));vec3 base=color*(1.+skin*(.052*tex+.09*(pore-.5)));vec3 lit=base*(.28+.84*diffuse)+base*fill*.22+vec3(.21,.045,.30)*fill+vec3(.035,.12,.43)*blue+vec3(1.,.77,.67)*spec*shine;gl_FragColor=vec4(mix(lit,color*1.35,emission),1.);}';
+          function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+          const program=gl.createProgram();gl.attachShader(program,shader(gl.VERTEX_SHADER,vert));gl.attachShader(program,shader(gl.FRAGMENT_SHADER,frag));gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));gl.useProgram(program);
+          const U={};for(const k of ['center','scale','angle','aspect','shape','tilt','color','shine','skin','emission','cut'])U[k]=gl.getUniformLocation(program,k);
+          const ap=gl.getAttribLocation(program,'p'),an=gl.getAttribLocation(program,'normal');gl.enableVertexAttribArray(ap);gl.enableVertexAttribArray(an);
+          function mesh(v,i){let b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);let ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(i),gl.STATIC_DRAW);return {b,ib,count:i.length};}
+          function sphere(){let v=[],idx=[];for(let j=0;j<=32;j++)for(let i=0;i<=40;i++){let a=j*Math.PI/32,b=i*2*Math.PI/40,x=Math.sin(a)*Math.cos(b),y=Math.cos(a),z=Math.sin(a)*Math.sin(b);v.push(x,y,z,x,y,z);}for(let j=0;j<32;j++)for(let i=0;i<40;i++){let a=j*41+i,b=a+41;idx.push(a,b,a+1,b,b+1,a+1);}return mesh(v,idx);}
+          function torus(){let v=[],idx=[];for(let j=0;j<=64;j++)for(let i=0;i<=12;i++){let a=j*Math.PI*2/64,b=i*Math.PI*2/12,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);v.push((1+.025*cb)*ca,.025*sb,(1+.025*cb)*sa,cb*ca,sb,cb*sa);}for(let j=0;j<64;j++)for(let i=0;i<12;i++){let a=j*13+i,b=a+13;idx.push(a,b,a+1,b,b+1,a+1);}return mesh(v,idx);}
+          const sph=sphere(),ring=torus();let bound=null;
+          function draw(m,x,y,z,a,b,c,rgb,ang=0,shine=.2,skin=0,emit=0,shape=0,cut=2){if(bound!==m){gl.bindBuffer(gl.ARRAY_BUFFER,m.b);gl.vertexAttribPointer(ap,3,gl.FLOAT,false,24,0);gl.vertexAttribPointer(an,3,gl.FLOAT,false,24,12);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ib);bound=m;}gl.uniform3f(U.center,x,y,z);gl.uniform3f(U.scale,a,b,c);gl.uniform1f(U.angle,ang);gl.uniform3fv(U.color,rgb);gl.uniform1f(U.shine,shine);gl.uniform1f(U.skin,skin);gl.uniform1f(U.emission,emit);gl.uniform1f(U.shape,shape);gl.uniform1f(U.cut,cut);gl.drawElements(gl.TRIANGLES,m.count,gl.UNSIGNED_SHORT,0);}
+          function ball(x,y,z,a,b,c,rgb,ang=0,shine=.2,skin=0,shape=0,cut=2){draw(sph,x,y,z,a,b,c,rgb,ang,shine,skin,0,shape,cut);}
+          function line(x1,y1,x2,y2,z,r,color,shine=.15){let dx=x2-x1,dy=y2-y1;ball((x1+x2)/2,(y1+y2)/2,z,r,Math.sqrt(dx*dx+dy*dy)/2+r,r,color,-Math.atan2(dx,dy),shine);}
+          gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
+          const skin=[1,.43,.38],light=[1,.56,.47],lip=[.78,.22,.27],inner=[.075,.012,.035],tongue=[.92,.17,.33],white=[1,.94,.81],iris=[.39,.18,.12],black=[.035,.015,.025],brow=[.16,.045,.065],shoe=[.14,.075,.22],stage=[.075,.055,.15];
+          let nextBlink=1,blink=-10,nextLook=0,gx=0,gy=0,tx=0,ty=0,nextMood=0,open=.55,smile=.2,arm=0,prev=0;
+          const moods=['smug','bored','curious','happy','sleepy'];
+          function frame(ms){
+          const t=ms/1000,dpr=Math.min(devicePixelRatio||1,1.65),w=Math.max(1,Math.round(cv.clientWidth*dpr)),h=Math.max(1,Math.round(cv.clientHeight*dpr));
+          if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}gl.uniform1f(U.aspect,Math.max(.35,w/h));gl.uniform1f(U.tilt,.10);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+          const dt=Math.min(.05,Math.max(.001,(ms-prev)/1000));prev=ms;let k=1-Math.exp(-dt*9);
+          if(t>nextBlink){blink=t;nextBlink=t+2.0+Math.random()*5;}if(t>nextLook){tx=(Math.random()-.5)*.17;ty=(Math.random()-.5)*.08;nextLook=t+1.6+Math.random()*4;}gx+=(tx-gx)*k*.5;gy+=(ty-gy)*k*.5;
+          if(t>nextMood){expression=moods[Math.floor(Math.random()*moods.length)];nextMood=t+5+Math.random()*8;}
+          let target=mode==='listening'?1:mode==='thinking'?.42:mode==='talking'?.72:expression==='bored'?.32:expression==='sleepy'?.14:expression==='curious'?.93:expression==='happy'?.85:.54;
+          open+=(target-open)*k;const blinkFactor=t-blink<.25?Math.max(.02,Math.abs(t-blink-.125)/.125):1;
+          let eyeOpen=open*blinkFactor;const mouthTarget=mode==='talking'?.15+.17*Math.abs(Math.sin(t*12))+.08*Math.max(0,1-(ms-lastPulse)/220):mode==='thinking'?.06:mode==='listening'?.07+level*.045:expression==='happy'?.29:expression==='bored'||expression==='sleepy'?.055:.19;
+          smile+=(mouthTarget-smile)*k;arm+=((mode==='talking'?.65:mode==='listening'?.20:expression==='happy'?.38:0)-arm)*k;
+          let bounce=.025*Math.sin(t*2.2)+(mode==='talking'?.032*Math.sin(t*6):0),breath=1+.016*Math.sin(t*2),lean=.035*Math.sin(t*1.1);
+          ball(0,-1.62,0,1.45,.12,1.02,stage);ball(0,-1.52,0,1.37,.055,.94,[.12,.10,.23]);
+          draw(ring,0,-1.463,0,1.36,.40,.96,[.24,.49,1],0,.6,0,1);draw(ring,0,-1.458,0,1.19,.25,.79,[.55,.18,.98],0,.6,0,1);
+          ball(0,-1.49,.02,.72,.012,.49,[.035,.03,.075]);
+          for(let s of [-1,1]){ball(s*.38,-1.31+bounce,.11,.13,.22,.12,shoe,s*.08);ball(s*.39,-1.44,.27,.25,.11,.34,shoe,s*.10,.42);}
+          for(let s of [-1,1]){let swing=arm*(.18+.16*Math.sin(t*4+s));let ex=s*(.99+.08*Math.sin(t*2+s)),ey=-.35+s*swing+bounce,hx=s*(1.15+.09*Math.sin(t*3+s)),hy=ey+.10+swing;
+          line(s*.70,-.06+bounce,ex,ey,.07,.095,skin);ball(ex,ey,.10,.10,.10,.10,skin,0,.2,1);line(ex,ey,hx,hy,.14,.083,skin);ball(hx,hy,.17,.14,.13,.10,light,0,.24,1);for(let f=0;f<3;f++){let x=hx+s*(.08+f*.023),y=hy+.08-f*.063;line(hx,hy,x+s*.065,y,.20,.035,skin);}}
+          // Single sculpted fantasy-creature body with a rounded lower silhouette.
+          ball(0,-.17+bounce,0,.92,1.18*breath,.69,skin,lean,.24,1,.65);
+          ball(0,.29+bounce,.12,.78,.70,.58,skin,lean,.22,1,.18);
+          for(let s of [-1,1]){ball(s*.73,.56+bounce,.01,.17,.27,.15,skin,s*-.40,.18,1);ball(s*.77,.59+bounce,.11,.09,.16,.07,lip,s*-.40,.12);}
+          for(let i=0;i<6;i++){let x=(i-2.5)*.115,y=.96+bounce,xx=x+(i-2.5)*.067,yy=1.28+bounce+.13*Math.cos(i*1.1)+.035*Math.sin(t*3+i);line(x,y,xx,yy,.13,.035,brow,.32);ball(xx,yy,.13,.035,.038,.035,brow);}
+          for(let s of [-1,1]){
+          let x=s*.375,ey=.40+bounce+s*lean;ball(x,ey,.49,.39,.42,.27,lip,s*-.05,.22,1);ball(x,ey,.53,.355,.375,.265,white,0,.48);
+          if(eyeOpen>.08){let py=ey-.06+gy-(1-eyeOpen)*.06;ball(x+gx,py,.768,.143,.151*Math.max(.35,eyeOpen),.063,iris,0,.55);ball(x+gx,py,.805,.095,.105*Math.max(.35,eyeOpen),.043,black,0,.65);ball(x+gx-.038,py+.048*eyeOpen,.844,.036,.036*Math.max(.35,eyeOpen),.013,white,0,.7);}
+          ball(x,ey,.543,.368,.388,.279,skin,0,.22,1,0,-1+eyeOpen*2);
+          const tilt=mode==='thinking'?s*.30:mode==='listening'?-s*.18:expression==='bored'?s*.05:s*.15;
+          ball(x,.83+bounce+(mode==='listening'?.06:0)+s*lean,.48,.32,.073,.105,brow,tilt,.25);ball(x-s*.14,.83+bounce+s*lean,.47,.13,.052,.09,brow,tilt+s*.18,.2);
+          ball(s*.57,-.14+bounce,.54,.17,.10,.09,[.97,.28,.36],s*.18,.16,1);
+          }
+          // Layered mouth cavity, rounded lip, teeth and tongue.
+          let my=-.46+bounce,mw=mode==='thinking'?.29:.48,mh=smile;ball(0,my,.59,mw+.055,mh+.062,.13,lip,lean,.30,1);
+          ball(0,my,.65,mw,mh,.115,inner,lean,.08);
+          if(mh>.095){for(let i=0;i<4;i++){let x=(i-1.5)*.16;let top=my+mh*.60-.045*Math.abs(x);ball(x,top,.749,.070,.062,.047,white,lean,.30);}ball(.065,my-mh*.53,.742,.21,.062+mh*.10,.045,tongue,lean,.27);if(mh>.23){ball(-.22,my-mh*.69,.744,.065,.044,.035,white,0,.25);ball(.23,my-mh*.69,.744,.065,.044,.035,white,0,.25);}}
+          if(mode==='thinking'){for(let i=0;i<3;i++){ball(.89+i*.15,1.04+.04*Math.sin(t*4+i),.13,.035,.035,.035,[.8,.5,1],0,.65);}}
+          requestAnimationFrame(frame);
+          }
+          requestAnimationFrame(frame);
+          }
+          try{start();}catch(e){document.getElementById('status').textContent='3D niedostępne • '+e.message;const ctx=cv.getContext('2d');if(ctx){cv.width=400;cv.height=600;const g=ctx.createRadialGradient(170,200,20,200,300,190);g.addColorStop(0,'#ffb396');g.addColorStop(1,'#a83a70');ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(200,280,130,165,0,0,Math.PI*2);ctx.fill();for(let x of [154,246]){ctx.fillStyle='#fff0e2';ctx.beginPath();ctx.ellipse(x,240,40,48,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#352135';ctx.beginPath();ctx.arc(x,247,14,0,Math.PI*2);ctx.fill();}ctx.fillStyle='#402030';ctx.beginPath();ctx.ellipse(200,350,68,31,0,0,Math.PI*2);ctx.fill();}}
           if(window.BobNative)BobNative.loaded();
-          if(!gl){document.getElementById('brand').textContent='B.O.B. / 3D unavailable';}else{
-          const vs='attribute vec3 p; uniform vec3 center,scale; uniform float angle,aspect; varying vec3 n; varying vec3 world; void main(){float c=cos(angle),s=sin(angle);vec3 q=p*scale; q=vec3(c*q.x-s*q.z,q.y,s*q.x+c*q.z); world=q+center; vec3 v=p/max(scale,vec3(.001)); n=normalize(vec3(c*v.x-s*v.z,v.y,s*v.x+c*v.z)); float fit=max(2.5,1.32/aspect);gl_Position=vec4(world.x/aspect/fit,(world.y+.35)/fit,-world.z/6.0,1.0);}';
-          const fs='precision mediump float; varying vec3 n; varying vec3 world; uniform vec3 color; uniform float shine; void main(){vec3 N=normalize(n);vec3 L=normalize(vec3(-.6,.9,1.2));float d=max(dot(N,L),0.0);float rim=pow(1.0-max(N.z,0.0),2.5);float sp=pow(max(dot(N,normalize(L+vec3(0.,0.,1.))),0.),25.);float grain=fract(sin(dot(world.xy*200.,vec2(12.9898,78.233)))*43758.5453);vec3 v=color*(.32+.78*d)+vec3(.32,.08,.58)*rim+vec3(.9,.65,.6)*sp*shine+vec3((grain-.5)*.045);gl_FragColor=vec4(v,1.);}';
-          function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a;}
-          const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
-          let v=[],idx=[];for(let j=0;j<=24;j++)for(let i=0;i<=32;i++){let a=j*Math.PI/24,b=i*2*Math.PI/32;v.push(Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b));}
-          for(let j=0;j<24;j++)for(let i=0;i<32;i++){let a=j*33+i,b=a+33;idx.push(a,b,a+1,b,b+1,a+1);}
-          const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);let loc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,3,gl.FLOAT,false,0,0);
-          const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
-          let U={};for(let k of ['center','scale','angle','aspect','color','shine'])U[k]=gl.getUniformLocation(prog,k);
-          function ball(x,y,z,a,b,c,rgb,ang=0,shine=.25){gl.uniform3f(U.center,x,y,z);gl.uniform3f(U.scale,a,b,c);gl.uniform3fv(U.color,rgb);gl.uniform1f(U.angle,ang);gl.uniform1f(U.shine,shine);gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_SHORT,0);}
-          const peach=[1.,.51,.49],cream=[1,.94,.87],dark=[.09,.035,.075],purple=[.16,.13,.34],pink=[.95,.23,.32],black=[.02,.015,.04];let nextBlink=1,blink=-10,nextLook=0,gx=0,gy=0,targetX=0,targetY=0;
-          function frame(ms){let t=ms/1000,dpr=Math.min(devicePixelRatio||1,1.5),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}gl.uniform1f(U.aspect,Math.max(.45,w/h));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-          if(t>nextBlink){blink=t;nextBlink=t+2+Math.random()*5;}if(t>nextLook){targetX=(Math.random()-.5)*.24;targetY=(Math.random()-.5)*.10;nextLook=t+1+Math.random()*4;}gx+=(targetX-gx)*.045;gy+=(targetY-gy)*.045;
-          let bounce=.035*Math.sin(t*2.1)+(mode==='talking'?.035*Math.sin(t*7):0),breathe=1+.016*Math.sin(t*2),eye=Math.max(.06,Math.min(1,Math.abs(t-blink-.12)/.12));if(mode==='thinking')eye*=.58;
-          ball(0,-1.54,-.26,1.16,.11,.58,[.08,.06,.18]);ball(0,-1.47,-.25,1.14,.033,.55,[.55,.13,.95],0,.8);ball(0,-1.43,-.25,1.12,.10,.55,purple);ball(0,-1.41,-.24,1.08,.025,.51,[.18,.38,1],0,.7);ball(0,-1.38,-.24,.99,.035,.47,[.09,.09,.22]);
-          ball(-.38,-1.23+bounce,.13,.25,.13,.25,purple);ball(.38,-1.23+bounce,.13,.25,.13,.25,purple);
-          ball(0,-.16+bounce,0,.90,1.04*breathe,.65,peach,Math.sin(t)*.05);ball(0,.29+bounce,.08,.82,.75,.58,peach);ball(-.54,.88+bounce,.03,.19,.32,.19,peach,-.52);ball(.54,.88+bounce,.03,.19,.32,.19,peach,.52);ball(-.48,-.11+bounce,.52,.17,.10,.10,[1.,.32,.42],-.15);ball(.48,-.11+bounce,.52,.17,.10,.10,[1.,.32,.42],.15);
-          let gesture=mode==='talking'?.14*Math.sin(t*5):.035*Math.sin(t*2);ball(-.73,-.13+bounce,.04,.16,.42,.18,peach,-.6-gesture);ball(.73,-.13+bounce,.04,.16,.42,.18,peach,.6+gesture);
-          ball(-.87,-.37+bounce,.22,.15,.13,.13,peach);ball(.87,-.37+bounce,.22,.15,.13,.13,peach);
-          for(let s of [-1,1]){let x=s*.36;ball(x,.37+bounce,.51,.36,.38*eye,.25,cream);if(eye>.14){ball(x+gx,.36+bounce+gy,.73,.145,.165*eye,.075,[.29,.17,.35]);ball(x+gx,.36+bounce+gy,.78,.095,.12*eye,.044,black);ball(x+gx-.038,.41+bounce+gy,.82,.041,.045*eye,.02,cream);}
-          ball(x,.78+bounce,.43,.29,.075,.09,dark,mode==='thinking'?s*.45:mode==='listening'?-s*.23:s*.15);}
-          let mouth=mode==='talking'?.065+.12*Math.abs(Math.sin(t*13))+.08*Math.max(0,1-(ms-lastPulse)/220):mode==='thinking'?.045:mode==='listening'?.075+level*.045:.13;
-          ball(0,-.36+bounce,.57,.40,mouth,.13,dark);if(mouth>.10){ball(-.13,-.36+bounce+mouth*.52,.68,.085,.045,.036,cream);ball(.06,-.36+bounce+mouth*.52,.68,.085,.045,.036,cream);ball(0,-.36+bounce-mouth*.56,.68,.16,.04,.04,pink);}
-          requestAnimationFrame(frame);}
-          requestAnimationFrame(frame);}
           </script></body></html>
           BOB_EOF
       - run: gradle --no-daemon assembleDebug
       - name: Verify APK signature
         run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk BOB-0.4.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk BOB-0.5.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BOB-APK
-          path: BOB-0.4.apk
+          path: BOB-0.5.apk
           if-no-files-found: error
