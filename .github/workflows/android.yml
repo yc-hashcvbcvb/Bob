@@ -1,0 +1,81 @@
+name: Build BOB APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create Android project
+        run: |
+          mkdir -p .
+          cat > settings.gradle <<'BOB_EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = 'BOB'
+          include ':app'
+          BOB_EOF
+          mkdir -p app
+          cat > app/build.gradle <<'BOB_EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android { namespace 'com.bob.desk'; compileSdk 35
+           defaultConfig { applicationId 'com.bob.desk'; minSdk 23; targetSdk 35; versionCode 1; versionName '0.1' }
+          }
+          BOB_EOF
+          mkdir -p app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'BOB_EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:theme="@android:style/Theme.Material.NoActionBar" android:label="B.O.B." android:allowBackup="false"><activity android:name=".MainActivity" android:screenOrientation="portrait" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>
+          BOB_EOF
+          mkdir -p app/src/main/java/com/bob/desk
+          cat > app/src/main/java/com/bob/desk/MainActivity.java <<'BOB_EOF'
+          package com.bob.desk;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.*;
+          import android.graphics.*;
+          import android.content.Context;
+          import java.util.Random;
+          
+          public class MainActivity extends Activity {
+           @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().getDecorView().setSystemUiVisibility(5894);setContentView(new Bob(this));}
+           static class Bob extends View {
+            final Paint p=new Paint(3); final Random r=new Random(); long start=android.os.SystemClock.uptimeMillis(); double nextBlink=2,nextMood=5,blink=-10; int mood=0; float gaze=0;
+            Bob(Context c){super(c);setContentDescription("Animated cartoon creature");}
+            void color(int c){p.setShader(null);p.setColor(c);}
+            void oval(Canvas c,float x,float y,float a,float b,int col){color(col);c.drawOval(x-a,y-b,x+a,y+b,p);}
+            void shaded(Canvas c,float x,float y,float a,float b,int light,int dark){p.setShader(new RadialGradient(x-a*.35f,y-b*.45f,Math.max(a,b)*1.5f,light,dark,Shader.TileMode.CLAMP));c.drawOval(x-a,y-b,x+a,y+b,p);p.setShader(null);}
+            @Override protected void onDraw(Canvas c){super.onDraw(c);double t=(android.os.SystemClock.uptimeMillis()-start)/1000.; if(t>nextBlink){blink=t;nextBlink=t+2+r.nextDouble()*5;} if(t>nextMood){mood=r.nextInt(4);nextMood=t+5+r.nextDouble()*8;gaze=(r.nextFloat()-.5f)*22;}
+             c.drawColor(0xff080714);float s=Math.min(getWidth()/400f,getHeight()/650f);c.save();c.translate(getWidth()/2f,getHeight()/2f);c.scale(s,s);
+             shaded(c,0,50,195,245,0xff29204b,0xff080714);oval(c,0,173,150,22,0xff17143d);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);oval(c,0,170,145,20,0xff547aff);p.setStyle(Paint.Style.FILL);
+             float bob=(float)Math.sin(t*2)*4; c.translate(0,bob);c.scale(1+(float)Math.sin(t*2)*.012f,1+(float)Math.sin(t*2)*.018f);
+             // Original rounded peach-shaped fantasy creature, not an anatomical model.
+             shaded(c,0,0,130,155,0xffffb48e,0xffa33d68);shaded(c,-35,-42,90,98,0xffffc5a0,0xffe67b83);
+             oval(c,-130,28,13,35,0xffe68b83);oval(c,130,28,13,35,0xffe68b83);oval(c,-58,150,26,12,0xff49335c);oval(c,58,150,26,12,0xff49335c);
+             float open=(float)Math.min(1,Math.abs(t-blink-.12)/.12);if(t-blink>.24)open=1; if(mood==1)open*=.48f;
+             for(int i=-1;i<=1;i+=2){float x=i*51;oval(c,x,-48,48,Math.max(3,53*open),0xfffce9df);if(open>.15){oval(c,x+gaze,-45,18,18*open,0xff38213b);oval(c,x+gaze-5,-51,5,5*open,0xffffffff);}color(0xff44243c);p.setStrokeWidth(9);p.setStrokeCap(Paint.Cap.ROUND);c.drawLine(x-30,-110+(mood==2?i*12:0),x+30,-105-(mood==2?i*12:0),p);}
+             float mouth=mood==3?43:mood==1?10:29;oval(c,0,53,64,mouth,0xff411e35);if(mouth>15){oval(c,-17,40,13,9,0xfffff0d7);oval(c,12,40,13,9,0xfffff0d7);oval(c,0,53+mouth*.55f,26,8,0xffe76c87);}
+             color(0xffa9a2c9);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(12);c.drawText("B.O.B.  /  IDLE",0,220,p);c.restore();postInvalidateDelayed(33);
+            }
+            @Override public boolean onTouchEvent(android.view.MotionEvent e){if(e.getAction()==MotionEvent.ACTION_DOWN){mood=(mood+1)%4;nextMood=(android.os.SystemClock.uptimeMillis()-start)/1000.+5;return true;}return true;}
+           }
+          }
+          BOB_EOF
+      - run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BOB-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
