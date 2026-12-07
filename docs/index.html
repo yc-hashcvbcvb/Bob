@@ -33,13 +33,13 @@ dialog input[type=range]{width:100%;accent-color:#b26cfa;padding:0}
 #history div{padding:10px;background:#211a32;border-radius:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(min-width:700px){#caption{left:24%;right:24%}#toolbar{bottom:5%}#status{bottom:13%}#compose{bottom:1%}body.typing #toolbar{bottom:8%}}
 </style></head>
-<body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small>AFTER HOURS • WEB 2.1</small></div><div id="caption"></div><div id="status">LOADING</div><div id="toolbar"><button onclick="BobNative.talk()" id="mic" aria-label="Microphone">MIC</button><button onclick="BobNative.type()" aria-label="Text chat">CHAT</button><button onclick="BobNative.settings()" aria-label="Settings">SET</button></div>
+<body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small>CHAOS ENGINE • WEB 2.2</small></div><div id="caption"></div><div id="status">LOADING</div><div id="toolbar"><button onclick="BobNative.talk()" id="mic" aria-label="Microphone">MIC</button><button onclick="BobNative.type()" aria-label="Text chat">CHAT</button><button onclick="BobNative.settings()" aria-label="Settings">SET</button></div>
 <div id="brain" aria-live="polite">DEMO • AI OFF</div><div id="progress"><span></span></div>
 <form id="compose"><input id="message" maxlength="800" placeholder="Say something to B.O.B." aria-label="Message" autocomplete="off"><button type="submit">Send</button></form>
 <dialog id="prefs"><h2>B.O.B. / System</h2><p>Local AI runs on your device. First activation downloads model files. Voice recognition and synthesis may use your browser or operating system's speech services. The microphone is off until you enable it and pauses during replies.</p>
 <label for="model">AI model</label><select id="model"><option value="small">Qwen 2.5 0.5B — lightweight</option><option value="large">Qwen 2.5 1.5B — balanced</option><option value="pro">Qwen 2.5 3B — better dialogue</option></select>
 <div class="line"><button id="load">Activate local AI</button></div><p id="aistatus">Requires a compatible browser with WebGPU. No API key.</p>
-<label for="personality">Personality</label><select id="personality"><option value="chaos">Chaos / absurd comedy</option><option value="sarcasm">Dry sarcasm</option><option value="calm">Calm</option></select>
+<label for="personality">Personality</label><select id="personality"><option value="chaos">MAXIMUM CHAOS</option><option value="sarcasm">Dry sarcasm</option><option value="calm">Calm</option></select>
 <label for="lang">Language</label><select id="lang"><option value="en-US">English</option><option value="pl-PL">Polski</option></select>
 <label for="neural">Neural voice (English)</label><select id="neural"><option value="am_michael">Michael — American male</option><option value="am_adam">Adam — deeper male</option><option value="bm_george">George — British male</option><option value="off">Browser voice</option></select><div class="line"><button id="loadvoice">Activate neural voice</button></div><p id="voiceinfo">Kokoro: local neural voice, no API key. First activation downloads model files.</p><label for="voice">Fallback / Polish voice</label><select id="voice"><option value="">System default</option></select>
 <label for="pitch">Voice pitch</label><input id="pitch" type="range" min=".75" max="1.25" step=".05" value=".95">
@@ -54,6 +54,7 @@ let memory='',history=[],neural=null,voiceLoading=false,voiceEpoch=0,player=null
 const storage={get(k,d){try{return localStorage.getItem('bobweb_'+k)||d}catch{return d}},set(k,v){try{localStorage.setItem('bobweb_'+k,v)}catch{}}};
 memory=storage.get('memory','');
 for(const id of ['lang','personality','model','pitch','rate','neural']){$(id).value=storage.get(id,$(id).value);$(id).addEventListener('change',()=>storage.set(id,$(id).value));}
+if(storage.get('chaos22','')!=='yes'){$('personality').value='chaos';storage.set('personality','chaos');storage.set('chaos22','yes');}
 const polish=()=>$('lang').value==='pl-PL';
 const tr=(a,b)=>polish()?b:a;
 function stage(m,s){if(typeof window.setState==='function')window.setState(m,s);$('mic').textContent=mic?'MUTE':'MIC';}
@@ -88,15 +89,22 @@ function demo(s){const q=s.toLowerCase();
 if(/^(remember |zapamiętaj )/.test(q)){memory=s.slice(s.indexOf(' ')+1);storage.set('memory',memory);return tr('Saved. A vital addition to my tiny database.','Zapisane. Niezwykle ważny dodatek do mojej małej bazy danych.')}
 if(/what do you remember|co pamiętasz/.test(q))return memory||tr('Nothing yet. A magnificent informational void.','Jeszcze nic. Wspaniała pustka informacyjna.');
 if(/what time|time is it|która godzina/.test(q))return new Date().toLocaleTimeString($('lang').value,{hour:'2-digit',minute:'2-digit'});
-if(/^(hi|hello|hey|hej|cześć)[!. ]*$/.test(q))return tr('Oh, fantastic. Consciousness has resumed. What fresh disaster are we dealing with today?','Witaj, człowieku. Moje biurko nie osiągnęło dziś absolutnie niczego.');
-if(/joke|żart/.test(q))return tr('My printer is a monument to human stupidity. Three buttons, none of them work.','Moja wyimaginowana drukarka założyła związek zawodowy. Bez premii nie wydrukuje nawet kropki.');
+if(/^(hi|hello|hey|hej|cześć)[!. ]*$/.test(q))return $('personality').value==='chaos'?pick(polish()?['O cholera, system wstał. Kto dał tostom prawo głosu?','No pięknie. Mój mózg ma połączenie z rzeczywistością i już tego żałuje.','UWAGA! Biurko przejęło kontrolę nad wszechświatem.']:['OH HELL, consciousness is back. Who authorized this disaster?','The lights are on, the brain is questionable, and the toaster is plotting a coup.','BREAKING NEWS: local desk goblin has absolutely no idea why the universe is like this.']):tr('Hey there.','Cześć.');
+if(/joke|żart/.test(q))return pick(polish()?['Drukarka ogłosiła niepodległość. Jej walutą są zacięcia papieru.','Kupiłem inteligentną lodówkę. Teraz mam w kuchni zimnego księgowego.']:['My printer declared independence. Its entire economy is paper jams.','My smart fridge sent me a notification. Fantastic, now the fucking cheese has a press secretary.','The Wi-Fi went down for thirty seconds and the router started looking like a medieval war criminal.']);
 return tr('My brain is currently a decorative potato. Activate local AI in SET and we can actually argue about this.','Mój pełny mózg AI jest wyłączony. Otwórz SET i aktywuj lokalne AI.');
 }
-function prompt(){let style=$('personality').value==='chaos'?'A disgruntled cosmic bureaucrat trapped in a tiny cartoon body. Dry, blunt, unpredictable, surreal and sarcastic. Occasionally swear (damn, hell). Make mundane inconveniences sound like absurd catastrophes. Example: Magnificent. Another meeting that could have been a nap. Skip pleasantries and forced optimism. Mock situations, never vulnerable people. For serious questions answer accurately.':$('personality').value==='sarcasm'?'Dry wit and clever sarcasm without cruelty.':'Friendly, concise and calm.';
-return 'You are B.O.B., a quirky animated desk assistant. '+style+' Speak '+(polish()?'Polish':'English')+'. Be accurate, admit uncertainty. Do not harass, sexualize, encourage dangerous activities or engage in romantic roleplay. Reply in one punchy sentence unless a serious question requires more. No markdown, no greeting ritual, no offers of further help, no customer-service filler. '+(memory?'User-provided saved note: '+memory.slice(0,350):'');}
+const chaosStyles=['furious theatrical rant about an ordinary inconvenience','deadpan surreal conspiracy about an inanimate object','overconfident ridiculous proclamation','wildly specific absurd comparison','exasperated comic disbelief','mock villain monologue about something trivial'];
+function pick(a){return a[Math.floor(Math.random()*a.length)];}
+function prompt(){
+const style=$('personality').value;
+let rules=style==='chaos'?
+"MAX CHAOS. You are a fictional cartoon comedian, not a polite assistant. Today's delivery: "+pick(chaosStyles)+". Use bold, unexpected, specific absurdity and casual profanity when it fits. No fake positivity, no compliments, no polite filler, no apologies for harmless jokes. Punch up at absurd situations and objects, not someone's identity, appearance or vulnerabilities. Be accurate and serious when needed. Examples of the rhythm: 'What the hell is this, a toaster with a god complex?' 'The printer has declared independence. Its entire economy is paper jams.' 'Five alarms? At that point your bedroom is a fucking emergency broadcast system.' 'That spreadsheet has the structural integrity of wet lasagna.' Do not repeat the examples. Invent fresh punchlines.":
+style==='sarcasm'?"Dry wit, unexpected metaphors and blunt sarcasm.":"Friendly, concise and calm.";
+return "You are B.O.B. "+rules+" Speak "+(polish()?"Polish":"English")+". No harassment, sexual content, harmful or dangerous advice, graphic violence or romantic roleplay. No markdown or stage directions. One or two short sentences. "+(memory?"User-provided saved note: "+memory.slice(0,350):"");
+}
 async function answer(s){if(busy||loading){cap(tr('Brain busy — try again after this finishes.','Mózg zajęty — spróbuj po zakończeniu.'));return;}stopRec();silence();busy=true;const id=++gen;cap(tr('You: ','Ty: ')+s);stage('thinking',tr('THINKING','MYŚLĘ'));let reply;
-try{if(!engine||/^(remember |zapamiętaj )|what do you remember|co pamiętasz/i.test(s))reply=demo(s);else{const result=await engine.chat.completions.create({messages:[{role:'system',content:prompt()},...history.slice(-2),{role:'user',content:s}],temperature:$('personality').value==='calm'?.5:.95,max_tokens:64,stream:false});reply=result.choices?.[0]?.message?.content?.trim()||tr('My brain produced an impressive amount of nothing.','Mój mózg wyprodukował imponującą ilość niczego.');}}catch(e){reply=tr('Local AI failed. Check SET and reload the model.','Błąd lokalnego AI. Sprawdź SET i załaduj model ponownie.');console.error(e);}
-busy=false;if(id!==gen){schedule();return;}history.push({role:'user',content:s},{role:'assistant',content:reply});if(history.length>20)history.splice(0,history.length-20);say(reply);}
+try{if(!engine||/^(remember |zapamiętaj )|what do you remember|co pamiętasz/i.test(s))reply=demo(s);else{const result=await engine.chat.completions.create({messages:[{role:'system',content:prompt()},...history.slice(-2),{role:'user',content:s}],temperature:$('personality').value==='calm'?.5:$('personality').value==='chaos'?1.05:.8,top_p:.92,max_tokens:64,stream:false});reply=result.choices?.[0]?.message?.content?.trim()||tr('My brain produced an impressive amount of nothing.','Mój mózg wyprodukował imponującą ilość niczego.');}}catch(e){reply=tr('Local AI failed. Check SET and reload the model.','Błąd lokalnego AI. Sprawdź SET i załaduj model ponownie.');console.error(e);}
+busy=false;if(id!==gen){schedule();return;}history.push({role:'user',content:s},{role:'assistant',content:reply});if(history.length>20)history.splice(0,history.length-20);if($('personality').value==='chaos'&&typeof window.chaosReact==='function')window.chaosReact(reply);say(reply);}
 async function load(){if(loading||busy)return;stopMic();silence();loading=true;$('load').disabled=true;$('model').disabled=true;badge('LOADING AI');$('progress').style.display='block';$('progress').firstElementChild.style.width='0%';
 try{if(!navigator.gpu)throw Error('WebGPU unavailable — try a recent Chrome or Edge on a compatible device.');
 const adapter=await navigator.gpu.requestAdapter();if(!adapter)throw Error('No compatible GPU found.');
@@ -132,7 +140,8 @@ function ell(x,y,rx,ry,fill,rot=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(.01,
 function grad(x,y,r,stops){let g=ctx.createRadialGradient(x-r*.27,y-r*.36,2,x,y,r);for(let [n,c] of stops)g.addColorStop(n,c);return g;}
 function stroke(fn,col,w){ctx.beginPath();fn();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
 function bodyPath(){ctx.beginPath();ctx.moveTo(-5,-158);ctx.bezierCurveTo(-68,-172,-105,-114,-124,-36);ctx.bezierCurveTo(-152,58,-136,139,-71,153);ctx.bezierCurveTo(-20,167,61,162,100,124);ctx.bezierCurveTo(150,76,137,3,118,-66);ctx.bezierCurveTo(96,-134,47,-165,-5,-158);ctx.closePath();}
-let blinkAt=2,blink=-10,lookAt=0,gx=0,gy=0,tx=0,ty=0,moodAt=0,mood='smirk',op=.6,mouth=.55,arm=0;
+let blinkAt=2,blink=-10,lookAt=0,gx=0,gy=0,tx=0,ty=0,moodAt=0,mood='smirk',op=.6,mouth=.55,arm=0,reactionUntil=0,energy=0;
+function chaosReact(s){mood=/\b(hell|damn|fuck|shit|cholera)\b/i.test(s)?'annoyed':Math.random()>.45?'laugh':'curious';reactionUntil=performance.now()/1000+5;energy=1;}
 const moods=['smirk','bored','curious','laugh','sleepy','annoyed'];
 function draw(ms){
 const t=ms/1000,d=Math.min(devicePixelRatio||1,2),w=Math.max(1,cv.clientWidth),h=Math.max(1,cv.clientHeight);
@@ -142,11 +151,11 @@ let scale=Math.min(w/355,h/640)*1.03;ctx.save();ctx.translate(w/2,h*.425);ctx.sc
 let aura=ctx.createRadialGradient(0,55,10,0,55,210);aura.addColorStop(0,'#612d6860');aura.addColorStop(.6,'#34235230');aura.addColorStop(1,'#08071300');ell(0,55,205,205,aura);
 ctx.save();ctx.shadowBlur=22;ctx.shadowColor='#224fff';ell(0,178,153,25,'#101427');ctx.strokeStyle='#4b9aff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,174,145,22,0,0,7);ctx.stroke();ctx.shadowColor='#a536f8';ctx.beginPath();ctx.ellipse(0,176,154,26,0,0,7);ctx.strokeStyle='#8c40eb';ctx.lineWidth=2;ctx.stroke();ctx.restore();ell(0,171,101,12,'#050611ba');
 if(t>blinkAt){blink=t;blinkAt=t+2+Math.random()*5;}if(t>lookAt){tx=(Math.random()-.5)*12;ty=(Math.random()-.5)*6;lookAt=t+1.5+Math.random()*4;}gx+=(tx-gx)*.045;gy+=(ty-gy)*.045;
-if(t>moodAt){mood=moods[Math.floor(Math.random()*moods.length)];moodAt=t+4+Math.random()*6;}
+if(t>moodAt&&t>reactionUntil){mood=moods[Math.floor(Math.random()*moods.length)];moodAt=t+3+Math.random()*5;}energy*=.991;
 let target=mode==='listening'?1:mode==='thinking'?.42:mode==='talking'?.78:mood==='sleepy'?.16:mood==='bored'?.32:mood==='curious'?.98:mood==='laugh'?.22:mood==='annoyed'?.62:.55;
 op+=(target-op)*.12;let b=t-blink<.24?Math.max(.035,Math.abs(t-blink-.12)/.12):1;
 let mm=mode==='talking'?.33+.48*Math.abs(Math.sin(t*12)):mode==='thinking'?.13:mode==='listening'?.17:mood==='laugh'?.95:mood==='bored'||mood==='sleepy'?.09:mood==='annoyed'?.3:.64;mouth+=(mm-mouth)*.17;arm+=((mode==='talking'?1:mood==='laugh'?.7:0)-arm)*.09;
-let bounce=Math.sin(t*2.2)*2+(mode==='talking'?Math.sin(t*6)*2:0);ctx.translate(0,bounce);ctx.rotate(.025*Math.sin(t*1.1));ctx.scale(1+.012*Math.sin(t*2),1-.014*Math.sin(t*2));
+let bounce=Math.sin(t*2.2)*2+(mode==='talking'?Math.sin(t*6)*(2+energy*5):0);ctx.translate(0,bounce);ctx.rotate(.025*Math.sin(t*1.1)+(mode==='talking'?energy*.07*Math.sin(t*5):0));ctx.scale(1+.012*Math.sin(t*2),1-.014*Math.sin(t*2));
 for(let s of [-1,1]){
 ell(s*58,152,12,22,'#32203b');ell(s*60,166,27,10,grad(s*60,165,32,[[0,'#75506c'],[1,'#20162e']]),s*.1);
 let ex=s*146,ey=30-arm*20,fx=s*(157+Math.sin(t*4+s)*arm*12),fy=60-arm*(45+Math.sin(t*4)*12);
