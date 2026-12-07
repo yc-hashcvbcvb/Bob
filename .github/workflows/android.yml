@@ -44,12 +44,13 @@ jobs:
           android {
            namespace 'com.bob.desk'
            compileSdk 35
-           defaultConfig { applicationId 'com.bob.desk'; minSdk 23; targetSdk 34; versionCode 2; versionName '0.2' }
+           defaultConfig { applicationId 'com.bob.desk'; minSdk 24; targetSdk 34; versionCode 3; versionName '0.3'; ndk { abiFilters 'arm64-v8a' } }
           }
+          dependencies { implementation 'com.google.mediapipe:tasks-genai:0.10.27' }
           BOB_EOF
           cat > app/src/main/AndroidManifest.xml <<'BOB_EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+          <uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/>
           <queries><intent><action android:name="android.speech.RecognitionService"/></intent><intent><action android:name="android.intent.action.TTS_SERVICE"/></intent></queries>
           <application android:theme="@android:style/Theme.Material.NoActionBar" android:label="B.O.B." android:allowBackup="false" android:usesCleartextTraffic="false">
           <activity android:name=".MainActivity" android:screenOrientation="portrait" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>
@@ -66,65 +67,118 @@ jobs:
           import android.view.*;
           import android.webkit.*;
           import java.util.*;
+          import java.util.concurrent.*;
+          import java.io.*;
+          import java.net.*;
           import org.json.JSONObject;
+          import com.google.mediapipe.tasks.genai.llminference.LlmInference;
           
           public class MainActivity extends Activity {
-           WebView web; SpeechRecognizer recognizer; TextToSpeech tts; boolean ready, listening, active, english; int serial; String utterance=""; android.content.SharedPreferences prefs;
+           static final String MODEL_URL="https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct/resolve/19edb84/Qwen2.5-1.5B-Instruct_multi-prefill-seq_q8_ekv1280.task";
+           WebView web; SpeechRecognizer recognizer; TextToSpeech tts; SharedPreferences prefs;
+           final Handler ui=new Handler(Looper.getMainLooper()); final ExecutorService worker=Executors.newSingleThreadExecutor();
+           LlmInference engine; final ArrayDeque<String> history=new ArrayDeque<>();
+           boolean ready, listening, active, english, handsFree, busy, settings, destroyed; int serial, generation;
+           String utterance=""; final Runnable retry=()->listen(); volatile boolean closed=false;
            @Override public void onCreate(Bundle b){
-            super.onCreate(b); prefs=getSharedPreferences("bob_local",MODE_PRIVATE); english=prefs.getBoolean("english",false);
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); immersive();
-            web=new WebView(this); web.setBackgroundColor(0xff080714); web.getSettings().setJavaScriptEnabled(true);
-            web.getSettings().setAllowFileAccess(false); web.getSettings().setAllowContentAccess(false); web.getSettings().setBlockNetworkLoads(true);
-            web.addJavascriptInterface(new Bridge(),"BobNative"); web.setWebViewClient(new WebViewClient(){ @Override public boolean shouldOverrideUrlLoading(WebView w,String u){return true;} });
-            setContentView(web); web.loadUrl("file:///android_asset/bob.html");
-            tts=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ready=true; language();}});
+            super.onCreate(b);prefs=getSharedPreferences("bob_local",MODE_PRIVATE);english=prefs.getBoolean("english",false);
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);immersive();
+            web=new WebView(this);web.setBackgroundColor(0xff080714);web.getSettings().setJavaScriptEnabled(true);
+            web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);web.getSettings().setBlockNetworkLoads(true);
+            web.addJavascriptInterface(new Bridge(),"BobNative");web.setWebViewClient(new WebViewClient(){@Override public boolean shouldOverrideUrlLoading(WebView w,String u){return true;}});
+            setContentView(web);web.loadUrl("file:///android_asset/bob.html");
+            tts=new TextToSpeech(this,status->{if(status==TextToSpeech.SUCCESS){ready=true;language();}else state("idle","Głos niedostępny — sprawdź ustawienia Androida");});
            }
            void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894);}
            @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f)immersive();}
-           void language(){if(!ready||tts==null)return;tts.setLanguage(english?Locale.US:new Locale("pl","PL"));tts.setPitch(0.85f);tts.setSpeechRate(1.02f);tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
-           public void onStart(String id){runOnUiThread(()->{if(id.equals(utterance)&&active)state("talking",english?"SPEAKING":"MÓWI");});}
-           public void onDone(String id){runOnUiThread(()->{if(id.equals(utterance)&&active)state("idle",hint());});}
-           public void onError(String id){onDone(id);}
-           @Override public void onRangeStart(String id,int start,int end,int frame){runOnUiThread(()->{if(id.equals(utterance)&&active)web.evaluateJavascript("pulse()",null);});}
-           });}
-           String hint(){return english?"TAP TO TALK • HOLD FOR SETTINGS":"DOTKNIJ, ABY ROZMAWIAĆ • PRZYTRZYMAJ: USTAWIENIA";}
-           void state(String mode,String label){if(web!=null)web.evaluateJavascript("setState("+JSONObject.quote(mode)+","+JSONObject.quote(label)+")",null);}
-           class Bridge { @JavascriptInterface public void talk(){runOnUiThread(()->begin());} @JavascriptInterface public void settings(){runOnUiThread(()->settingsDialog());} @JavascriptInterface public void loaded(){runOnUiThread(()->state("idle",hint()));} }
-           void settingsDialog(){stop();new AlertDialog.Builder(this).setTitle("B.O.B.").setItems(new String[]{"Polski / English","Usuń zapisaną pamięć / Clear memory","Informacje / About"},(d,i)->{if(i==0){english=!english;prefs.edit().putBoolean("english",english).apply();language();state("idle",hint());}else if(i==1){prefs.edit().remove("memory").apply();state("idle",english?"MEMORY CLEARED":"PAMIĘĆ USUNIĘTA");}else new AlertDialog.Builder(this).setMessage("B.O.B. 0.2 — 3D demo. System speech recognition may use your device's speech service. No background microphone. Local commands only; no cloud AI. Speech availability depends on your phone.").setPositiveButton("OK",null).show();}).show();}
-           void stop(){utterance="";if(tts!=null)tts.stop();if(recognizer!=null){recognizer.cancel();recognizer.destroy();recognizer=null;}listening=false;state("idle",hint());}
-           void begin(){if(!active)return; if(listening){stop();return;}stop();if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10);return;}listen();}
-           @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==10&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED&&active)listen();else state("idle",english?"MICROPHONE DISABLED":"MIKROFON WYŁĄCZONY");}
-           void listen(){if(!SpeechRecognizer.isRecognitionAvailable(this)){state("idle",english?"NO SPEECH SERVICE":"BRAK USŁUGI ROZPOZNAWANIA MOWY");return;}
-           try{recognizer=(Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(this))?SpeechRecognizer.createOnDeviceSpeechRecognizer(this):SpeechRecognizer.createSpeechRecognizer(this);
-           recognizer.setRecognitionListener(new RecognitionListener(){
-           public void onReadyForSpeech(Bundle p){state("listening",english?"LISTENING • TAP TO STOP":"SŁUCHAM • DOTKNIJ, ABY PRZERWAĆ");}
-           public void onBeginningOfSpeech(){} public void onRmsChanged(float x){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){state("thinking",english?"THINKING":"MYŚLĘ");}
-           public void onError(int e){listening=false;state("idle",english?"TRY AGAIN • "+hint():"SPRÓBUJ PONOWNIE • "+hint());}
-           public void onResults(Bundle b){if(!active||!listening)return;listening=false;ArrayList<String> a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(a!=null&&!a.isEmpty())reply(a.get(0));else state("idle",hint());}
-           public void onPartialResults(Bundle b){} public void onEvent(int e,Bundle b){}
-           });
-           Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,english?"en-US":"pl-PL");i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-           listening=true;state("listening",english?"LISTENING":"SŁUCHAM");recognizer.startListening(i);
-           }catch(Exception e){listening=false;state("idle",english?"SPEECH UNAVAILABLE":"ROZPOZNAWANIE NIEDOSTĘPNE");}}
-           void reply(String s){String q=s.toLowerCase(Locale.ROOT).trim(),r;String mem=prefs.getString("memory","");
-           if(q.startsWith("zapamiętaj ")||q.startsWith("remember ")){String m=s.substring(s.indexOf(' ')+1).trim();prefs.edit().putString("memory",m).apply();r=english?"Saved on this phone.":"Zapisałem to w pamięci telefonu.";}
-           else if(q.contains("pamiętasz")||q.contains("what do you remember")){r=mem.isEmpty()?(english?"Nothing saved yet.":"Nie mam jeszcze zapisanych informacji."):(english?"You asked me to remember: ":"Mam zapisane: ")+mem;}
-           else if(q.contains("która godzina")||q.contains("what time")){r=(english?"It is ":"Jest ")+new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date());}
-           else if(q.contains("jaki dzień")||q.contains("what date")||q.contains("jaka data")){r=new java.text.SimpleDateFormat("EEEE, d MMMM",english?Locale.US:new Locale("pl","PL")).format(new Date());}
-           else if(q.contains("żart")||q.contains("joke")){String[] a=english?new String[]{"My Wi-Fi has commitment issues.","I tried organizing my thoughts. They formed a union.","My imaginary coffee machine is demanding a promotion."}:new String[]{"Mój Wi-Fi ma problem z zaangażowaniem.","Próbowałem uporządkować myśli. Założyły związek zawodowy.","Mój wyimaginowany ekspres do kawy domaga się awansu."};r=a[new Random().nextInt(a.length)];}
-           else if(q.contains("cześć")||q.contains("hej")||q.contains("hello")||q.contains("hey")||q.contains("bob")){r=english?"Reporting for desk duty. The furniture has made no progress.":"Melduję gotowość. Meble nadal nie wykazują inicjatywy.";}
-           else {r=english?"I can tell the time, make a joke, and save something you ask me to remember. General AI needs a connected service.":"Mogę podać godzinę, opowiedzieć żart i zapamiętać podaną informację. Do swobodnych rozmów potrzebuję połączenia z usługą AI.";}
-           if(!ready){state("idle",r);return;}utterance="bob"+(++serial);int result=tts.speak(r,TextToSpeech.QUEUE_FLUSH,null,utterance);if(result==TextToSpeech.ERROR)state("idle",r);}
+           String tr(String pl,String en){return english?en:pl;}
+           File model(){return new File(getFilesDir(),"qwen-1.5b.task");}
+           String hint(){return handsFree?tr("MIKROFON WŁĄCZONY","MICROPHONE ON"):tr("DOTKNIJ, ABY WŁĄCZYĆ MIKROFON","TAP TO ENABLE MIC");}
+           void state(String mode,String label){if(web!=null&&!destroyed)web.evaluateJavascript("setState("+JSONObject.quote(mode)+","+JSONObject.quote(label)+")",null);}
+           void caption(String text){if(web!=null&&!destroyed)web.evaluateJavascript("setCaption("+JSONObject.quote(text)+")",null);}
+           void language(){if(!ready||tts==null)return;Locale locale=english?Locale.US:new Locale("pl","PL");tts.setLanguage(locale);tts.setPitch(1.0f);tts.setSpeechRate(.99f);
+            Set<Voice> set=tts.getVoices();Voice best=null;int score=-9999;String chosen=prefs.getString(english?"voice_en":"voice_pl","");
+            if(set!=null)for(Voice v:set){if(!v.getLocale().getLanguage().equals(locale.getLanguage())||v.getFeatures().contains("notInstalled"))continue;int rank=v.getQuality()-v.getLatency()/4+(v.isNetworkConnectionRequired()?0:40);
+             String name=v.getName().toLowerCase(Locale.ROOT);if(name.contains("male")&&!name.contains("female"))rank+=1000;if(name.equals(chosen.toLowerCase(Locale.ROOT)))rank+=10000;if(rank>score){best=v;score=rank;}}
+            if(best!=null)tts.setVoice(best);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+             public void onStart(String id){runOnUiThread(()->{if(id.equals(utterance)&&active)state("talking",tr("B.O.B. MÓWI","B.O.B. SPEAKING"));});}
+             public void onDone(String id){runOnUiThread(()->{if(id.equals(utterance)){utterance="";if(active){state("idle",hint());schedule(450);}}});}
+             public void onError(String id){onDone(id);}
+             @Override public void onRangeStart(String id,int start,int end,int frame){runOnUiThread(()->{if(id.equals(utterance)&&active&&web!=null)web.evaluateJavascript("pulse()",null);});}
+            });
+           }
+           class Bridge{
+            @JavascriptInterface public void talk(){runOnUiThread(()->toggle());}
+            @JavascriptInterface public void settings(){runOnUiThread(()->settingsDialog());}
+            @JavascriptInterface public void loaded(){runOnUiThread(()->{state("idle",hint());caption(model().isFile()?tr("AI GOTOWE DO URUCHOMIENIA","AI READY TO LOAD"):tr("Przytrzymaj postać i pobierz model AI","Hold character and download AI model"));});}
+            @JavascriptInterface public void download(){runOnUiThread(()->confirmDownload());}
+           }
+           void schedule(long ms){ui.removeCallbacks(retry);if(active&&handsFree&&!busy&&!settings&&!destroyed&&utterance.isEmpty())ui.postDelayed(retry,ms);}
+           void releaseRecognizer(){SpeechRecognizer r=recognizer;recognizer=null;listening=false;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}}
+           void stop(){ui.removeCallbacks(retry);generation++;utterance="";if(tts!=null)tts.stop();releaseRecognizer();state("idle",hint());}
+           void toggle(){if(!active)return;handsFree=!handsFree;stop();if(!handsFree){caption(tr("Mikrofon wyłączony","Microphone off"));return;}if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},10);return;}schedule(100);}
+           @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==10&&g.length>0&&g[0]==PackageManager.PERMISSION_GRANTED&&active){schedule(200);}else{handsFree=false;state("idle",tr("MIKROFON WYŁĄCZONY","MICROPHONE OFF"));}}
+           void settingsDialog(){if(!active||settings)return;settings=true;stop();String[] items={tr("Pobierz lokalne AI (ok. 1,6 GB)","Download local AI (about 1.6 GB)"),tr("Wybierz głos","Select voice"),"Polski / English",tr("Wyczyść pamięć","Clear memory"),tr("Informacje i prywatność","About and privacy")};
+           new AlertDialog.Builder(this).setTitle("B.O.B. / SYSTEM").setItems(items,(d,i)->{settings=false;if(i==0)confirmDownload();else if(i==1)chooseVoice();else if(i==2){english=!english;prefs.edit().putBoolean("english",english).apply();language();state("idle",hint());}else if(i==3){prefs.edit().remove("memory").apply();worker.execute(()->history.clear());caption(tr("Pamięć wyczyszczona","Memory cleared"));}else new AlertDialog.Builder(this).setTitle("B.O.B. 0.3").setMessage(tr("Model działa lokalnie. Rozpoznawanie i synteza mowy mogą korzystać z usług Androida, zależnie od wybranej usługi. Mikrofon tylko w otwartej aplikacji, nie podczas odpowiedzi. Nie zapisujemy nagrań. Dotknij postaci, aby wyciszyć.","The model runs locally. Android speech services may use the network. Mic only while app is open, not while speaking. No recordings saved. Tap to mute.")).setPositiveButton("OK",null).show();}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
+           void chooseVoice(){if(!ready||tts==null){caption(tr("Brak usługi głosowej","No speech service"));return;}Set<Voice> set=tts.getVoices();ArrayList<Voice> voices=new ArrayList<>();String lang=english?"en":"pl";if(set!=null)for(Voice v:set)if(v.getLocale().getLanguage().equals(lang)&&!v.getFeatures().contains("notInstalled"))voices.add(v);voices.sort((a,b)->Integer.compare(b.getQuality(),a.getQuality()));
+           if(voices.isEmpty()){caption(tr("Zainstaluj polski głos w ustawieniach Androida","Install a voice in Android settings"));return;}String[] labels=new String[voices.size()];for(int i=0;i<voices.size();i++){Voice v=voices.get(i);labels[i]=v.getName()+" · "+(v.isNetworkConnectionRequired()?tr("sieć","network"):tr("lokalny","local"));}
+           settings=true;stop();new AlertDialog.Builder(this).setTitle(tr("Wybierz głos i odsłuchaj","Choose and preview voice")).setItems(labels,(d,i)->{Voice v=voices.get(i);prefs.edit().putString(english?"voice_en":"voice_pl",v.getName()).apply();tts.setVoice(v);say(tr("Tu B.O.B. System działa. Przynajmniej na papierze.","This is B.O.B. Everything works. Allegedly."));}).setOnDismissListener(d->{settings=false;schedule(400);}).show();}
+           void confirmDownload(){if(busy)return;if(model().isFile()){caption(tr("Model jest już pobrany","Model already downloaded"));return;}
+           new AlertDialog.Builder(this).setTitle(tr("Pobierz Qwen AI","Download Qwen AI")).setMessage(tr("Około 1,6 GB. Użyj Wi-Fi. Model będzie zapisany lokalnie. Potrzebujesz kilku GB wolnego miejsca.","About 1.6 GB. Use Wi-Fi. The model stays on your phone. Several GB of free storage required.")).setNegativeButton(tr("Anuluj","Cancel"),null).setPositiveButton(tr("Pobierz","Download"),(d,w)->download()).show();}
+           void download(){if(busy||model().isFile())return;busy=true;stop();state("thinking",tr("POBIERANIE MODELU","DOWNLOADING MODEL"));
+           worker.execute(()->{File tmp=new File(getFilesDir(),"qwen.part");String result;try{
+            if(getFilesDir().getUsableSpace()<2300000000L)throw new IOException("Za mało wolnego miejsca");
+            HttpURLConnection conn=(HttpURLConnection)new URL(MODEL_URL).openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(30000);conn.setInstanceFollowRedirects(true);
+            if(conn.getResponseCode()!=200)throw new IOException("HTTP "+conn.getResponseCode());
+            long expected=conn.getContentLengthLong(),n=0,last=0;
+            try(InputStream in=new BufferedInputStream(conn.getInputStream());OutputStream out=new BufferedOutputStream(new FileOutputStream(tmp))){byte[] b=new byte[262144];int k;while((k=in.read(b))!=-1){if(closed)throw new IOException("Cancelled");out.write(b,0,k);n+=k;if(n-last>8000000){last=n;String progress=expected>0?Math.min(100,n*100/expected)+"%":n/1000000+" MB";ui.post(()->state("thinking",tr("POBIERANIE ","DOWNLOADING ")+progress));}}}finally{conn.disconnect();}
+            if(n<1000000000L||(expected>0&&n!=expected))throw new IOException("Incomplete model");
+            if(!tmp.renameTo(model()))throw new IOException("Cannot save model");result=tr("AI pobrane. Możesz mówić do B.O.B.","AI downloaded. Talk to B.O.B.");
+           }catch(Exception e){tmp.delete();result=tr("Błąd pobierania: ","Download failed: ")+e.getMessage();}
+           final String msg=result;ui.post(()->{busy=false;if(!destroyed){caption(msg);state("idle",hint());schedule(500);}});});
+           }
+           void listen(){if(!active||!handsFree||busy||settings||listening||!utterance.isEmpty())return;if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)return;
+            if(!SpeechRecognizer.isRecognitionAvailable(this)){handsFree=false;state("idle",tr("BRAK USŁUGI ROZPOZNAWANIA MOWY","NO SPEECH SERVICE"));return;}
+            releaseRecognizer();try{SpeechRecognizer r=SpeechRecognizer.createSpeechRecognizer(this);recognizer=r;r.setRecognitionListener(new RecognitionListener(){
+             boolean current(){return recognizer==r&&handsFree&&active&&!destroyed;}
+             public void onReadyForSpeech(Bundle p){if(current())state("listening",tr("SŁUCHAM • DOTKNIJ, ABY WYCISZYĆ","LISTENING • TAP TO MUTE"));}
+             public void onBeginningOfSpeech(){}public void onRmsChanged(float x){if(current()&&web!=null)web.evaluateJavascript("micLevel("+Math.max(0,Math.min(1,(x+2)/12))+")",null);}
+             public void onBufferReceived(byte[] b){}public void onEndOfSpeech(){if(current())state("thinking",tr("PRZETWARZAM","PROCESSING"));}
+             public void onError(int e){if(!current())return;listening=false;if(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS){handsFree=false;state("idle",hint());return;}state("idle",hint());schedule(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT?600:1800);}
+             public void onResults(Bundle b){if(!current())return;listening=false;ArrayList<String> a=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(a!=null&&!a.isEmpty())reply(a.get(0));else schedule(500);}
+             public void onPartialResults(Bundle b){}public void onEvent(int e,Bundle b){}
+            });
+            Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,english?"en-US":"pl-PL");i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);listening=true;state("listening",tr("SŁUCHAM","LISTENING"));r.startListening(i);
+            }catch(Exception e){listening=false;state("idle",tr("ROZPOZNAWANIE NIEDOSTĘPNE","SPEECH UNAVAILABLE"));schedule(2500);}}
+           void say(String answer){caption(answer);if(!active||!ready||tts==null){state("idle",hint());schedule(700);return;}utterance="bob"+(++serial);state("talking",tr("B.O.B. MÓWI","B.O.B. SPEAKING"));if(tts.speak(answer,TextToSpeech.QUEUE_FLUSH,null,utterance)==TextToSpeech.ERROR){utterance="";state("idle",hint());schedule(500);}}
+           void reply(String s){releaseRecognizer();caption(tr("Ty: ","You: ")+s);String q=s.toLowerCase(Locale.ROOT).trim(),mem=prefs.getString("memory","");
+           if(q.startsWith("zapamiętaj ")||q.startsWith("remember ")){String m=s.substring(s.indexOf(' ')+1).trim();prefs.edit().putString("memory",(mem+"\n"+m).trim()).apply();say(tr("Zapisane. Mój cyfrowy mózg ma kolejny obowiązek.","Saved. My digital brain has one more job."));return;}
+           if(q.contains("co pamiętasz")||q.contains("what do you remember")){say(mem.isEmpty()?tr("Jeszcze nic. Absolutna pustka informacyjna.","Nothing yet. A spectacular void."):mem);return;}
+           if(q.contains("która godzina")||q.contains("what time")){say(tr("Jest ","It's ")+new java.text.SimpleDateFormat("HH:mm",Locale.getDefault()).format(new Date()));return;}
+           if(!model().isFile()){say(tr("Mój mózg jeszcze się nie pobrał. Przytrzymaj mnie i wybierz pobranie AI.","My brain isn't downloaded yet. Hold me and select download AI."));return;}
+           busy=true;state("thinking",tr("MYŚLĘ","THINKING"));int token=++generation;String lang=english?"English":"Polish";
+           worker.execute(()->{String answer;try{
+           if(engine==null){LlmInference.LlmInferenceOptions opts=LlmInference.LlmInferenceOptions.builder().setModelPath(model().getAbsolutePath()).setMaxTokens(1280).build();engine=LlmInference.createFromOptions(getApplicationContext(),opts);}
+           String prompt="You are BOB, a witty cartoon desk assistant. Answer in "+lang+". Be concise, playful, sarcastic, absurd and creative, not cruel. Never harass, sexualize, encourage dangerous activities or give harmful advice. Be accurate and admit uncertainty. No roleplay romance. Reply in 1 to 3 sentences, no markdown. ";
+           if(!mem.isEmpty())prompt+="Saved notes: "+mem.substring(Math.max(0,mem.length()-400))+". ";
+           for(String turn:history)prompt+=turn+"\n";
+           prompt+="User: "+s.substring(0,Math.min(500,s.length()))+"\nBOB:";
+           answer=engine.generateResponse(prompt).trim();if(answer.isEmpty())answer=tr("Mój mózg zrobił sobie przerwę.","My brain took a break.");if(answer.length()>1000)answer=answer.substring(0,1000);
+           history.addLast("User: "+s.substring(0,Math.min(180,s.length()))+"\nBOB: "+answer.substring(0,Math.min(220,answer.length())));while(history.size()>3)history.removeFirst();
+           }catch(Exception e){answer=tr("Nie udało się uruchomić lokalnego modelu. ","Local model failed. ")+e.getClass().getSimpleName();}
+           final String a=answer;ui.post(()->{busy=false;if(!destroyed&&active&&token==generation&&handsFree)say(a);else schedule(500);});});
+           }
            @Override protected void onResume(){super.onResume();active=true;}
-           @Override protected void onPause(){active=false;stop();super.onPause();}
-           @Override protected void onDestroy(){stop();if(tts!=null)tts.shutdown();if(web!=null){web.removeJavascriptInterface("BobNative");web.destroy();web=null;}super.onDestroy();}
+           @Override protected void onPause(){handsFree=false;active=false;stop();super.onPause();}
+           @Override protected void onDestroy(){destroyed=true;closed=true;stop();worker.execute(()->{if(engine!=null){try{engine.close();}catch(Exception ignored){}engine=null;}});worker.shutdown();if(tts!=null)tts.shutdown();if(web!=null){web.removeJavascriptInterface("BobNative");web.destroy();web=null;}super.onDestroy();}
           }
           BOB_EOF
           cat > app/src/main/assets/bob.html <<'BOB_EOF'
           <!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><style>
           *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#080714;color:#e3ddff;font:12px sans-serif;touch-action:none}canvas{width:100%;height:100%;display:block;background:radial-gradient(ellipse at 50% 50%,#251e48 0,#0b0a1a 56%,#070710 86%)}#brand{position:absolute;top:7%;width:100%;text-align:center;letter-spacing:8px;font-size:26px;font-weight:bold;color:#b486ff}#status{position:absolute;bottom:7%;width:100%;text-align:center;letter-spacing:1.6px;padding:0 12px;color:#b9c9ed}#status:before{content:'';display:block;margin:0 auto 12px;width:7px;height:7px;border-radius:50%;background:#8380a1;box-shadow:0 0 14px #806bff}body[data-mode=listening] #status:before{background:#45eaff;box-shadow:0 0 18px #45eaff}body[data-mode=talking] #status:before{background:#ff9dc9}body[data-mode=thinking] #status:before{background:#ffcf77}
-          </style></head><body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.</div><div id="status">LOADING</div><script>
-          let mode='idle',lastPulse=0;
+           #brand{letter-spacing:5px;font-weight:800;font-size:30px;text-shadow:0 0 25px #985aff}#brand small{display:block;font-size:9px;letter-spacing:3px;color:#8f84b9;margin-top:8px}#caption{position:absolute;bottom:15%;left:8%;width:84%;font-size:15px;line-height:1.5;text-align:center;color:#e0d9fc;max-height:17%;overflow:hidden;pointer-events:none}#status{font-size:10px;bottom:5%;pointer-events:none}canvas{background:radial-gradient(ellipse at 50% 42%,#39204d 0,#121129 46%,#060610 85%)} </style></head><body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small> / DESK UNIT 03</small></div><div id="caption"></div><div id="status">LOADING</div><script>
+          let mode='idle',lastPulse=0,level=0;function micLevel(v){level=v;}function setCaption(s){document.getElementById("caption").textContent=s;}
           function setState(m,s){mode=m;document.body.dataset.mode=m;document.getElementById('status').textContent=s;}
           function pulse(){lastPulse=performance.now();}
           const cv=document.getElementById('cv'),gl=cv.getContext('webgl',{alpha:true,antialias:true});
@@ -132,7 +186,7 @@ jobs:
           if(window.BobNative)BobNative.loaded();
           if(!gl){document.getElementById('brand').textContent='B.O.B. / 3D unavailable';}else{
           const vs='attribute vec3 p; uniform vec3 center,scale; uniform float angle,aspect; varying vec3 n; varying vec3 world; void main(){float c=cos(angle),s=sin(angle);vec3 q=p*scale; q=vec3(c*q.x-s*q.z,q.y,s*q.x+c*q.z); world=q+center; vec3 v=p/max(scale,vec3(.001)); n=normalize(vec3(c*v.x-s*v.z,v.y,s*v.x+c*v.z)); gl_Position=vec4(world.x/aspect/2.5,world.y/2.5,-world.z/6.0,1.0);}';
-          const fs='precision mediump float; varying vec3 n; varying vec3 world; uniform vec3 color; uniform float shine; void main(){vec3 N=normalize(n);vec3 L=normalize(vec3(-.6,.9,1.2));float d=max(dot(N,L),0.0);float rim=pow(1.0-max(N.z,0.0),2.5);float sp=pow(max(dot(N,normalize(L+vec3(0.,0.,1.))),0.),25.);vec3 v=color*(.40+.66*d)+vec3(.24,.08,.56)*rim+vec3(.7,.5,.5)*sp*shine;gl_FragColor=vec4(v,1.);}';
+          const fs='precision mediump float; varying vec3 n; varying vec3 world; uniform vec3 color; uniform float shine; void main(){vec3 N=normalize(n);vec3 L=normalize(vec3(-.6,.9,1.2));float d=max(dot(N,L),0.0);float rim=pow(1.0-max(N.z,0.0),2.5);float sp=pow(max(dot(N,normalize(L+vec3(0.,0.,1.))),0.),25.);float grain=fract(sin(dot(world.xy*320.,vec2(12.9898,78.233)))*43758.5453);vec3 v=color*(.32+.78*d)+vec3(.32,.08,.58)*rim+vec3(.9,.65,.6)*sp*shine+vec3((grain-.5)*.045);gl_FragColor=vec4(v,1.);}';
           function shader(t,s){let a=gl.createShader(t);gl.shaderSource(a,s);gl.compileShader(a);if(!gl.getShaderParameter(a,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(a));return a;}
           const prog=gl.createProgram();gl.attachShader(prog,shader(gl.VERTEX_SHADER,vs));gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,fs));gl.linkProgram(prog);gl.useProgram(prog);
           let v=[],idx=[];for(let j=0;j<=24;j++)for(let i=0;i<=32;i++){let a=j*Math.PI/24,b=i*2*Math.PI/32;v.push(Math.sin(a)*Math.cos(b),Math.cos(a),Math.sin(a)*Math.sin(b));}
@@ -141,18 +195,18 @@ jobs:
           const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(idx),gl.STATIC_DRAW);gl.enable(gl.DEPTH_TEST);gl.clearColor(0,0,0,0);
           let U={};for(let k of ['center','scale','angle','aspect','color','shine'])U[k]=gl.getUniformLocation(prog,k);
           function ball(x,y,z,a,b,c,rgb,ang=0,shine=.25){gl.uniform3f(U.center,x,y,z);gl.uniform3f(U.scale,a,b,c);gl.uniform3fv(U.color,rgb);gl.uniform1f(U.angle,ang);gl.uniform1f(U.shine,shine);gl.drawElements(gl.TRIANGLES,idx.length,gl.UNSIGNED_SHORT,0);}
-          const peach=[.98,.43,.32],cream=[1,.94,.87],dark=[.09,.035,.075],purple=[.16,.13,.34],pink=[.95,.23,.32],black=[.02,.015,.04];let nextBlink=1,blink=-10,nextLook=0,gx=0,gy=0,targetX=0,targetY=0;
+          const peach=[1.,.51,.49],cream=[1,.94,.87],dark=[.09,.035,.075],purple=[.16,.13,.34],pink=[.95,.23,.32],black=[.02,.015,.04];let nextBlink=1,blink=-10,nextLook=0,gx=0,gy=0,targetX=0,targetY=0;
           function frame(ms){let t=ms/1000,dpr=Math.min(devicePixelRatio||1,1.5),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;gl.viewport(0,0,w,h);}gl.uniform1f(U.aspect,Math.max(.45,w/h));gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
           if(t>nextBlink){blink=t;nextBlink=t+2+Math.random()*5;}if(t>nextLook){targetX=(Math.random()-.5)*.24;targetY=(Math.random()-.5)*.10;nextLook=t+1+Math.random()*4;}gx+=(targetX-gx)*.045;gy+=(targetY-gy)*.045;
           let bounce=.035*Math.sin(t*2.1)+(mode==='talking'?.035*Math.sin(t*7):0),breathe=1+.016*Math.sin(t*2),eye=Math.max(.06,Math.min(1,Math.abs(t-blink-.12)/.12));if(mode==='thinking')eye*=.58;
           ball(0,-1.43,-.25,1.12,.10,.55,purple);ball(0,-1.41,-.24,1.08,.025,.51,[.18,.38,1],0,.7);ball(0,-1.38,-.24,.99,.035,.47,[.09,.09,.22]);
           ball(-.38,-1.23+bounce,.13,.25,.13,.25,purple);ball(.38,-1.23+bounce,.13,.25,.13,.25,purple);
-          ball(0,-.08+bounce,0,.92,1.13*breathe,.57,peach,Math.sin(t)*.05);
+          ball(0,-.16+bounce,0,.90,1.04*breathe,.65,peach,Math.sin(t)*.05);ball(0,.29+bounce,.08,.82,.75,.58,peach);ball(-.54,.88+bounce,.03,.19,.32,.19,peach,-.52);ball(.54,.88+bounce,.03,.19,.32,.19,peach,.52);ball(-.48,-.11+bounce,.52,.17,.10,.10,[1.,.32,.42],-.15);ball(.48,-.11+bounce,.52,.17,.10,.10,[1.,.32,.42],.15);
           ball(-.73,-.13+bounce,.04,.16,.42,.18,peach,-.6);ball(.73,-.13+bounce,.04,.16,.42,.18,peach,.6);
           ball(-.87,-.37+bounce,.22,.15,.13,.13,peach);ball(.87,-.37+bounce,.22,.15,.13,.13,peach);
-          for(let s of [-1,1]){let x=s*.36;ball(x,.37+bounce,.43,.35,.37*eye,.23,cream);if(eye>.14){ball(x+gx,.36+bounce+gy,.63,.125,.15*eye,.067,dark);ball(x+gx-.038,.41+bounce+gy,.69,.041,.045*eye,.02,cream);}
-          ball(x,.78+bounce,.43,.29,.075,.09,dark,mode==='thinking'?s*.45:s*.15);}
-          let mouth=mode==='talking'?.08+.14*Math.max(0,1-(ms-lastPulse)/220):mode==='thinking'?.05:.17;
+          for(let s of [-1,1]){let x=s*.36;ball(x,.37+bounce,.51,.36,.38*eye,.25,cream);if(eye>.14){ball(x+gx,.36+bounce+gy,.73,.145,.165*eye,.075,[.29,.17,.35]);ball(x+gx,.36+bounce+gy,.78,.095,.12*eye,.044,black);ball(x+gx-.038,.41+bounce+gy,.82,.041,.045*eye,.02,cream);}
+          ball(x,.78+bounce,.43,.29,.075,.09,dark,mode==='thinking'?s*.45:mode==='listening'?-s*.23:s*.15);}
+          let mouth=mode==='talking'?.065+.12*Math.abs(Math.sin(t*13))+.08*Math.max(0,1-(ms-lastPulse)/220):mode==='thinking'?.045:mode==='listening'?.075+level*.045:.13;
           ball(0,-.36+bounce,.50,.40,mouth,.13,dark);if(mouth>.10){ball(-.13,-.30+bounce,.62,.085,.055,.036,cream);ball(.06,-.30+bounce,.62,.085,.055,.036,cream);ball(0,-.43+bounce,.60,.16,.045,.04,pink);}
           requestAnimationFrame(frame);}
           requestAnimationFrame(frame);}
@@ -162,9 +216,9 @@ jobs:
       - name: Verify APK signature
         run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --verbose app/build/outputs/apk/debug/app-debug.apk
       - name: Name APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk BOB-0.2.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk BOB-0.3.apk
       - uses: actions/upload-artifact@v4
         with:
           name: BOB-APK
-          path: BOB-0.2.apk
+          path: BOB-0.3.apk
           if-no-files-found: error
