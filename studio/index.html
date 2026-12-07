@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#080713;color:#f5edff;font-family:system-ui,sans-serif;touch-action:none}body{background:radial-gradient(ellipse at 48% 42%,#43204c 0,#17122d 35%,#080713 70%)}canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#brand{position:absolute;top:7%;width:100%;text-align:center;font-size:37px;font-weight:900;letter-spacing:7px;color:#c57bff;text-shadow:0 0 30px #a348ff;pointer-events:none}#brand small{display:block;color:#a49aba;font-size:9px;letter-spacing:4px;margin-top:8px}#caption{position:absolute;left:8%;right:8%;bottom:20%;max-height:14%;overflow:auto;text-align:center;font-size:15px;line-height:1.55;color:#e4dcf8;pointer-events:none}#status{position:absolute;left:5%;right:5%;bottom:12%;text-align:center;font-size:10px;font-weight:600;letter-spacing:1.4px;color:#a6a4c6;pointer-events:none}#status:before{content:'';display:block;margin:0 auto 10px;width:7px;height:7px;border-radius:50%;background:#9281b0;box-shadow:0 0 15px #ae78ff}body[data-mode=listening] #status:before{background:#52eaff;box-shadow:0 0 18px #52eaff}body[data-mode=talking] #status:before{background:#ff99d1;box-shadow:0 0 18px #ff99d1}body[data-mode=thinking] #status:before{background:#ffc669;box-shadow:0 0 18px #ffc669}#toolbar{position:absolute;bottom:3%;left:0;right:0;display:flex;justify-content:center;gap:12px}#toolbar button{font:600 10px system-ui;letter-spacing:2px;color:#d9cbed;background:#161227e8;border:1px solid #554272;border-radius:24px;padding:13px 20px}body[data-mode=listening] #mic{border-color:#5ce8ff;color:#5ce8ff}
+</style>
+<style>
+#brand{top:5%;font-size:clamp(28px,5vw,46px)}
+#brand small{font-size:10px}
+#caption{bottom:22%;max-height:17%;overflow:auto;pointer-events:auto;font-size:clamp(14px,2.4vw,18px);text-shadow:0 2px 6px #090711}
+#status{bottom:15%;font-size:10px}
+#toolbar{bottom:6%;gap:8px;align-items:center}
+#toolbar button{font-size:11px;letter-spacing:1.6px;min-width:76px;padding:13px 15px;cursor:pointer}
+#toolbar button:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #6be9ff;outline-offset:3px}
+#brain{position:absolute;top:15px;right:15px;border:1px solid #51466a;color:#cfc0e7;background:#120d20d9;padding:7px 10px;border-radius:20px;font-size:10px;letter-spacing:1px;z-index:2}
+#brain[data-ready=true]{color:#94eacb;border-color:#45796a}
+#progress{position:absolute;top:15%;left:25%;right:25%;height:4px;background:#28213e;border-radius:8px;overflow:hidden;display:none}
+#progress span{display:block;width:0;height:100%;background:#c179ff;transition:width .2s}
+#compose{display:flex;gap:8px;position:absolute;bottom:1%;left:50%;width:min(92%,480px);transform:translateX(-50%);align-items:center;display:none}
+#compose input{min-width:0;flex:1}
+#compose input,dialog input,dialog select{font:inherit;color:#f5edff;background:#211a32;border:1px solid #51466a;padding:10px;border-radius:12px}
+#compose button,dialog button{background:#a960f1;color:#10091d;border:0;border-radius:12px;padding:10px 13px;font:700 13px system-ui;cursor:pointer}
+body.typing #compose{display:flex}body.typing #toolbar{bottom:8%}body.typing #status{bottom:17%}body.typing #caption{bottom:24%}
+dialog{background:#141024;color:#f5edff;border:1px solid #574173;border-radius:20px;padding:24px;width:min(92vw,460px);max-height:84dvh;overflow:auto;box-shadow:0 20px 70px #0009}
+dialog::backdrop{background:#080713bb;backdrop-filter:blur(8px)}
+dialog h2{margin:0 0 6px;font-size:23px}
+dialog p{font-size:13px;line-height:1.5;color:#bbb0d1}
+dialog label{display:block;font-size:12px;margin:14px 0 6px}
+dialog select{width:100%;max-width:100%}
+dialog .line{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+dialog button.secondary{background:#2a203e;color:#e5d8f6;border:1px solid #554272}
+dialog input[type=range]{width:100%;accent-color:#b26cfa;padding:0}
+#history{max-height:260px;overflow:auto;display:grid;gap:10px}
+#history div{padding:10px;background:#211a32;border-radius:12px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(min-width:700px){#caption{left:24%;right:24%}#toolbar{bottom:5%}#status{bottom:13%}#compose{bottom:1%}body.typing #toolbar{bottom:8%}}
+</style><style>#compose{display:flex;bottom:2%}#toolbar{bottom:9%}#status{bottom:16%}#caption{bottom:22%}#brain{max-width:60%;white-space:normal}#toolbar button{min-width:76px}#caption{white-space:pre-wrap}#settingsPanel{position:absolute;top:15px;left:15px;font-size:10px;color:#cbb6e9;letter-spacing:1px}#brand{top:8%}</style></head>
+<body data-mode="idle"><canvas id="cv"></canvas><div id="brand">B.O.B.<small>STUDIO • DESKTOP</small></div><div id="brain">CONNECTING</div><div id="settingsPanel">LOCAL SESSION</div><div id="caption"></div><div id="status">STARTING</div>
+<div id="toolbar"><button id="mic" onclick="BobNative.talk()">MIC</button><button onclick="BobNative.stop()">STOP</button><button onclick="BobNative.settings()">SET</button></div>
+<form id="compose"><input id="message" maxlength="800" placeholder="Talk to B.O.B." autocomplete="off" aria-label="Message"><button>Send</button></form>
+<dialog id="prefs"><h2>B.O.B. Studio</h2><p>Dialogue and voice are generated on this computer. Microphone recognition uses the browser speech service when available and may send audio to its provider. No audio is stored by this app.</p><label for="personality">Personality</label><select id="personality"><option value="chaos">Deadpan chaos / roast</option><option value="sarcasm">Dry sarcasm</option><option value="calm">Calm</option></select><div class="line"><button id="clear" class="secondary">Clear chat</button><button id="preview" class="secondary">Test neural voice</button><button id="done">Done</button></div><p id="detail"></p></dialog>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);let history=[],mic=false,busy=false,playing=false,rec=null,epoch=0,controller=null,ctx=null,source=null,ready=false,voiceReady=false;
+function status(mode,text){window.setState(mode,text);$('mic').textContent=mic?'MUTE':'MIC';}
+function cap(t){window.setCaption(t);}
+function idle(){status('idle',mic?'MIC ON • READY':'MIC OFF • READY');}
+async function request(path,data,signal){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});const type=r.headers.get('content-type')||'';if(!r.ok){let msg=await r.text();try{msg=JSON.parse(msg).error||msg}catch{}throw Error(msg);}return type.includes('application/json')?r.json():r.arrayBuffer();}
+async function unlock(){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();await ctx.resume()}catch(e){console.warn(e);}}
+function endRec(){const old=rec;rec=null;if(old)try{old.abort()}catch{}}
+function stop(){epoch++;mic=false;endRec();if(controller)controller.abort();controller=null;if(source){try{source.stop()}catch{}source=null;}playing=false;busy=false;idle();}
+function listen(){if(!mic||busy||playing||rec||document.hidden||$('prefs').open||!ready)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){mic=false;idle();cap('Microphone recognition unavailable. Use Chrome or Edge, or type below.');return;}const r=new SR();rec=r;r.lang='en-US';r.continuous=false;r.interimResults=false;r.onstart=()=>{if(rec===r)status('listening','LISTENING');};r.onresult=e=>{if(rec!==r)return;const text=e.results[0][0].transcript;endRec();answer(text);};r.onerror=e=>{if(rec!==r)return;rec=null;if(e.error==='no-speech'){setTimeout(listen,600);return;}mic=false;idle();cap('Microphone: '+e.error+' — type below instead.');};r.onend=()=>{if(rec===r){rec=null;setTimeout(listen,500);}};try{r.start()}catch(e){mic=false;rec=null;idle();cap(e.message);}}
+async function play(text,emotion,id){if(!voiceReady){cap(text+'\n[Neural voice not ready — see SET]');return;}status('thinking','SYNTHESIZING VOICE');const bytes=await request('/api/speech',{text,emotion},controller.signal);if(id!==epoch)return;if(!ctx||ctx.state!=='running')throw Error('Audio is locked. Press MIC or Send again.');const buffer=await ctx.decodeAudioData(bytes);if(id!==epoch)return;const node=ctx.createBufferSource(),analyser=ctx.createAnalyser();analyser.fftSize=256;node.buffer=buffer;node.connect(analyser);analyser.connect(ctx.destination);source=node;playing=true;status('talking','B.O.B. SPEAKING');const data=new Uint8Array(analyser.fftSize);
+function meter(){if(source!==node||id!==epoch)return;analyser.getByteTimeDomainData(data);let sum=0;for(let x of data)sum+=(x-128)**2;const rms=Math.sqrt(sum/data.length)/128;if(typeof window.micLevel==='function')window.micLevel(Math.min(1,rms*5));if(rms>.035&&typeof window.pulse==='function')window.pulse();requestAnimationFrame(meter);}
+await new Promise(resolve=>{node.onended=()=>{if(source===node){source=null;playing=false;}resolve();};node.start();meter();});}
+async function answer(text){text=text.trim();if(!text||busy||!ready)return;endRec();busy=true;const id=++epoch;controller=new AbortController();cap('You: '+text);status('thinking','THINKING');try{const result=await request('/api/chat',{message:text,history:history.slice(-8),personality:$('personality').value},controller.signal);if(id!==epoch)return;history.push({role:'user',content:text},{role:'assistant',content:result.text});history=history.slice(-12);cap(result.text);if(window.voiceMood)window.voiceMood({outraged:'annoyed',amused:'laugh',deadpan:'bored',surprised:'curious',neutral:'smirk'}[result.emotion]||'smirk');await play(result.text,result.emotion,id);}catch(e){if(id===epoch)cap('Error: '+e.message);}finally{if(id===epoch){busy=false;controller=null;idle();if(mic)setTimeout(listen,350);}}}
+async function health(){try{let r=await fetch('/api/health');let j=await r.json();ready=j.brain;voiceReady=j.voice;$('brain').textContent=(ready?'BRAIN READY':'BRAIN OFF')+' • '+(voiceReady?'VOICE READY':'VOICE LOADING/OFF');$('detail').textContent=j.detail||'';}catch(e){ready=false;$('brain').textContent='BACKEND OFFLINE';}if(!ready||!voiceReady)setTimeout(health,2500);}
+window.BobNative={async talk(){await unlock();if(mic){mic=false;endRec();idle();}else{mic=true;listen();}},stop,settings(){mic=false;endRec();$('prefs').showModal();},type(){$('message').focus()},loaded(){idle();cap('B.O.B. Studio. Start the local engines, then talk.');health();}};
+$('compose').onsubmit=async e=>{e.preventDefault();await unlock();const t=$('message').value;if(ready&&!busy){$('message').value='';answer(t);}else cap(ready?'Still processing.':'Brain not ready — check SET.');};
+$('clear').onclick=()=>{history=[];cap('Chat cleared.');};$('done').onclick=()=>$('prefs').close();$('preview').onclick=async()=>{if(busy)return;await unlock();if(!voiceReady){$('detail').textContent='Voice still loading. Check the server console.';return;}busy=true;const id=++epoch;controller=new AbortController();try{await play('WHAT? The printer has declared independence again. Fantastic.','outraged',id);}catch(e){$('detail').textContent=e.message;}finally{if(id===epoch){busy=false;idle();}}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+})();
+</script><script>
+'use strict';
+let mode='idle',lastPulse=0,level=0;
+function setCaption(s){document.getElementById('caption').textContent=s;}
+function setState(m,s){mode=m;document.body.dataset.mode=m;document.getElementById('status').textContent=s;}
+function pulse(){lastPulse=performance.now();}
+function micLevel(v){level=v;}
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');let down=0;
+cv.addEventListener('pointerdown',()=>down=performance.now());cv.addEventListener('pointerup',()=>{if(performance.now()-down>650)BobNative.settings();else BobNative.talk();});
+let seed=49;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
+const pores=Array.from({length:300},()=>[rand()*260-130,rand()*300-150,rand()*2+.35,rand()]);
+function ell(x,y,rx,ry,fill,rot=0){ctx.beginPath();ctx.ellipse(x,y,Math.max(.01,rx),Math.max(.01,ry),rot,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill();}
+function grad(x,y,r,stops){let g=ctx.createRadialGradient(x-r*.27,y-r*.36,2,x,y,r);for(let [n,c] of stops)g.addColorStop(n,c);return g;}
+function stroke(fn,col,w){ctx.beginPath();fn();ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap='round';ctx.lineJoin='round';ctx.stroke();}
+function bodyPath(){ctx.beginPath();ctx.moveTo(-5,-158);ctx.bezierCurveTo(-68,-172,-105,-114,-124,-36);ctx.bezierCurveTo(-152,58,-136,139,-71,153);ctx.bezierCurveTo(-20,167,61,162,100,124);ctx.bezierCurveTo(150,76,137,3,118,-66);ctx.bezierCurveTo(96,-134,47,-165,-5,-158);ctx.closePath();}
+let blinkAt=2,blink=-10,lookAt=0,gx=0,gy=0,tx=0,ty=0,moodAt=0,mood='smirk',op=.6,mouth=.55,arm=0,reactionUntil=0,energy=0;
+function chaosReact(s){mood=/\b(hell|damn|fuck|shit|cholera)\b/i.test(s)?'annoyed':Math.random()>.45?'laugh':'curious';reactionUntil=performance.now()/1000+5;energy=1;}
+function voiceMood(value){mood=value;reactionUntil=performance.now()/1000+12;energy=value==='annoyed'||value==='laugh'?1:.25;}
+const moods=['smirk','bored','curious','laugh','sleepy','annoyed'];
+function draw(ms){
+const t=ms/1000,d=Math.min(devicePixelRatio||1,2),w=Math.max(1,cv.clientWidth),h=Math.max(1,cv.clientHeight);
+if(cv.width!==Math.round(w*d)||cv.height!==Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d);}
+ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+let scale=Math.min(w/355,h/640)*1.03;ctx.save();ctx.translate(w/2,h*.425);ctx.scale(scale,scale);
+let aura=ctx.createRadialGradient(0,55,10,0,55,210);aura.addColorStop(0,'#612d6860');aura.addColorStop(.6,'#34235230');aura.addColorStop(1,'#08071300');ell(0,55,205,205,aura);
+ctx.save();ctx.shadowBlur=22;ctx.shadowColor='#224fff';ell(0,178,153,25,'#101427');ctx.strokeStyle='#4b9aff';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,174,145,22,0,0,7);ctx.stroke();ctx.shadowColor='#a536f8';ctx.beginPath();ctx.ellipse(0,176,154,26,0,0,7);ctx.strokeStyle='#8c40eb';ctx.lineWidth=2;ctx.stroke();ctx.restore();ell(0,171,101,12,'#050611ba');
+if(t>blinkAt){blink=t;blinkAt=t+2+Math.random()*5;}if(t>lookAt){tx=(Math.random()-.5)*12;ty=(Math.random()-.5)*6;lookAt=t+1.5+Math.random()*4;}gx+=(tx-gx)*.045;gy+=(ty-gy)*.045;
+if(t>moodAt&&t>reactionUntil){mood=moods[Math.floor(Math.random()*moods.length)];moodAt=t+3+Math.random()*5;}energy*=.991;
+let target=mode==='listening'?1:mode==='thinking'?.42:mode==='talking'?(mood==='bored'?.32:mood==='annoyed'?.85:mood==='laugh'?.38:.93):mood==='sleepy'?.16:mood==='bored'?.32:mood==='curious'?.98:mood==='laugh'?.22:mood==='annoyed'?.62:.55;
+op+=(target-op)*.12;let b=t-blink<.24?Math.max(.035,Math.abs(t-blink-.12)/.12):1;
+let mm=mode==='talking'?(mood==='bored'?.20:.33)+(mood==='annoyed'||mood==='laugh'?.62:.35)*Math.abs(Math.sin(t*12)):mode==='thinking'?.13:mode==='listening'?.17:mood==='laugh'?.95:mood==='bored'||mood==='sleepy'?.09:mood==='annoyed'?.3:.64;mouth+=(mm-mouth)*.17;arm+=((mode==='talking'?1:mood==='laugh'?.7:0)-arm)*.09;
+let bounce=Math.sin(t*2.2)*2+(mode==='talking'?Math.sin(t*6)*(2+energy*5):0);ctx.translate(0,bounce);ctx.rotate(.025*Math.sin(t*1.1)+(mode==='talking'?energy*.07*Math.sin(t*5):0));ctx.scale(1+.012*Math.sin(t*2),1-.014*Math.sin(t*2));
+for(let s of [-1,1]){
+ell(s*58,152,12,22,'#32203b');ell(s*60,166,27,10,grad(s*60,165,32,[[0,'#75506c'],[1,'#20162e']]),s*.1);
+let ex=s*146,ey=30-arm*20,fx=s*(157+Math.sin(t*4+s)*arm*12),fy=60-arm*(45+Math.sin(t*4)*12);
+const limb=()=>{ctx.moveTo(s*108,2);ctx.quadraticCurveTo(ex,-12,ex,ey);ctx.quadraticCurveTo(ex,ey+17,fx,fy);};
+stroke(limb,'#873a54',19);stroke(limb,'#e98a79',13);ell(fx,fy,12,11,'#f49a83');
+for(let i=0;i<3;i++){stroke(()=>{ctx.moveTo(fx,fy);ctx.quadraticCurveTo(fx+s*14,fy-12+i*10,fx+s*17,fy-8+i*10);},'#ec9381',5);}
+}
+ctx.save();bodyPath();ctx.shadowColor='#742b99';ctx.shadowBlur=24;let g=ctx.createLinearGradient(-115,-115,130,142);g.addColorStop(0,'#c45b92');g.addColorStop(.23,'#f7a087');g.addColorStop(.5,'#e77d72');g.addColorStop(.8,'#b44a5f');g.addColorStop(1,'#70407a');ctx.fillStyle=g;ctx.fill();ctx.shadowBlur=0;ctx.clip();
+ell(-55,-75,140,130,grad(-55,-75,150,[[0,'#ffd1ad95'],[1,'#ffb08500']]));
+ell(112,60,55,140,grad(112,60,150,[[0,'#fa62806b'],[1,'#fa628000']]));
+for(let [x,y,r,p] of pores){ell(x,y,r*.7,r,p>.55?'#7b344023':'#ffe3bd30',p*4);}
+for(let i=0;i<14;i++){let x=-105+i*17,y=70+Math.sin(i*2)*30;stroke(()=>{ctx.moveTo(x,y);ctx.quadraticCurveTo(x+2,y-3,x+4,y-8);},'#74324840',.7);}
+ctx.restore();bodyPath();ctx.strokeStyle='#71374d';ctx.lineWidth=1.5;ctx.stroke();
+for(let i=0;i<11;i++){let x=(i-5)*10,y=-145+Math.abs(i-5)*2;stroke(()=>{ctx.moveTo(x,y);ctx.quadraticCurveTo(x+(i-5)*3,-186+Math.sin(i*2)*11,x+(i-5)*8+Math.sin(t*2+i)*3,-183-Math.cos(i)*20);},i%3===0?'#d57c99':'#482b46',1.8);}
+for(let s of [-1,1]){
+let x=s*47,y=-60+s*2;ell(x,y,50,53,grad(x,y,54,[[0,'#f9b294'],[1,'#a74660']]),s*.07);
+ctx.save();ctx.beginPath();ctx.ellipse(x,y,45,47,s*.06,0,7);ctx.clip();
+ell(x,y,45,47,grad(x,y,56,[[0,'#fff6df'],[.7,'#e9c9b8'],[1,'#b77684']]));
+let py=y+10+gy;ell(x+gx,py,17,19,grad(x+gx,py,19,[[0,'#80533d'],[1,'#321d2d']]));ell(x+gx,py,10,13,'#1a1120');ell(x+gx-5,py-7,4.2,5.1,'#fff3df');
+let eye=op*b,lid=y-47+94*(1-eye);ctx.beginPath();ctx.moveTo(x-52,y-55);ctx.lineTo(x+52,y-55);ctx.lineTo(x+52,lid+s*4);ctx.quadraticCurveTo(x,lid+7,x-52,lid-s*4);ctx.closePath();ctx.fillStyle=grad(x,y-30,65,[[0,'#f8a18b'],[1,'#b84d63']]);ctx.fill();
+stroke(()=>{ctx.moveTo(x-50,lid-s*4);ctx.quadraticCurveTo(x,lid+7,x+50,lid+s*4);},'#863a51',2.4);ctx.restore();
+let by=-119+(mode==='thinking'?s*7:mode==='listening'?-8:mood==='annoyed'?-s*3:0);
+stroke(()=>{ctx.moveTo(x-35,by+s*7);ctx.quadraticCurveTo(x,by-17,x+34,by-s*7);},'#391d2e',10);
+stroke(()=>{ctx.moveTo(x-32,by+s*7-2);ctx.quadraticCurveTo(x,by-18,x+30,by-s*7-2);},'#694050',2.2);ell(s*91,3,16,8,'#dd5a6c77',s*.25);
+}
+let my=20,half=mouth*55+3;ctx.save();ctx.translate(0,my);ctx.rotate(-.07);
+function mp(){ctx.beginPath();ctx.moveTo(-79,-18);ctx.quadraticCurveTo(-8,-5,75,-25);ctx.bezierCurveTo(83,half*.5,42,half+12,0,half+8);ctx.bezierCurveTo(-47,half+5,-81,half*.4,-79,-18);ctx.closePath();}
+mp();ctx.lineWidth=10;ctx.strokeStyle='#ad4a5b';ctx.stroke();ctx.fillStyle='#280f25';ctx.fill();ctx.clip();
+ell(0,half+4,65,23,grad(0,half,62,[[0,'#c44c5d'],[1,'#781b39']]));
+if(mouth>.22){for(let i=0;i<4;i++){let x=(i-1.5)*24,y=-14+Math.abs(x)*.04;ell(x,y,10.8,i===1||i===2?16:10,grad(x,y,23,[[0,'#fff6d8'],[1,'#d7ad93']]),.05*(i-1.5));}ell(15,half-5,27,16,grad(15,half-5,33,[[0,'#fa9390'],[1,'#b52e54']]),-.15);if(mouth>.7){ell(-40,half+1,9,8,'#e3bea1');ell(43,half+1,9,8,'#e3bea1');}}ctx.restore();
+if(mode==='thinking'){for(let i=0;i<3;i++)ell(113+i*14,-151+Math.sin(t*4+i)*4,3.8,3.8,'#c9a0ff');}
+ctx.restore();requestAnimationFrame(draw);}
+requestAnimationFrame(draw);BobNative.loaded();
+</script></body></html>
